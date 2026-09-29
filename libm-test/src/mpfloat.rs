@@ -252,21 +252,27 @@ libm_macros::for_each_function! {
         isubo_i128,
         isubo_u128,
         itof_i128_f128,
+        itof_i128_f16,
         itof_i128_f32,
         itof_i128_f64,
         itof_i32_f128,
+        itof_i32_f16,
         itof_i32_f32,
         itof_i32_f64,
         itof_i64_f128,
+        itof_i64_f16,
         itof_i64_f32,
         itof_i64_f64,
         itof_u128_f128,
+        itof_u128_f16,
         itof_u128_f32,
         itof_u128_f64,
         itof_u32_f128,
+        itof_u32_f16,
         itof_u32_f32,
         itof_u32_f64,
         itof_u64_f128,
+        itof_u64_f16,
         itof_u64_f32,
         itof_u64_f64,
         jn,
@@ -894,6 +900,25 @@ macro_rules! impl_extend_trunc {
     };
 }
 
+macro_rules! impl_itof {
+    ($fty:ty, $ity:ty) => {
+        paste::paste! {
+            impl MpOp for crate::op::[<itof_ $ity _ $fty>]::Routine {
+                type MpTy = MpFloat;
+
+                fn new_mp() -> Self::MpTy {
+                    new_mpfloat::<Self::RustRet>()
+                }
+
+                fn run(this: &mut Self::MpTy, input: Self::RustArgs) -> Self::RustRet {
+                    this.assign(input.0);
+                    prep_retval::<Self::RustRet>(this, Ordering::Equal)
+                }
+            }
+        }
+    };
+}
+
 macro_rules! impl_ftoi_itof {
     ($fty:ty, $ity:ty) => {
         paste::paste! {
@@ -919,20 +944,9 @@ macro_rules! impl_ftoi_itof {
                     })
                 }
             }
-
-            impl MpOp for crate::op::[<itof_ $ity _ $fty>]::Routine {
-                type MpTy = MpFloat;
-
-                fn new_mp() -> Self::MpTy {
-                    new_mpfloat::<Self::RustRet>()
-                }
-
-                fn run(this: &mut Self::MpTy, input: Self::RustArgs) -> Self::RustRet {
-                    this.assign(input.0);
-                    prep_retval::<Self::RustRet>(this, Ordering::Equal)
-                }
-            }
         }
+
+        impl_itof!($fty, $ity);
     };
 }
 
@@ -964,6 +978,18 @@ impl_extend_trunc!(f32, f128);
 #[cfg(f128_enabled)]
 impl_extend_trunc!(f64, f128);
 
+#[cfg(f16_enabled)]
+impl_itof!(f16, i32);
+#[cfg(f16_enabled)]
+impl_itof!(f16, i64);
+#[cfg(f16_enabled)]
+impl_itof!(f16, i128);
+#[cfg(f16_enabled)]
+impl_itof!(f16, u32);
+#[cfg(f16_enabled)]
+impl_itof!(f16, u64);
+#[cfg(f16_enabled)]
+impl_itof!(f16, u128);
 impl_ftoi_itof!(f32, i32);
 impl_ftoi_itof!(f32, i64);
 impl_ftoi_itof!(f32, i128);
