@@ -420,6 +420,21 @@ fn ftoi_f128_u128_cases() -> Vec<TestCase<op::ftoi_f128_u128::Routine>> {
     cases![]
 }
 
+#[cfg(f16_enabled)]
+fn itof_i32_f16_cases() -> Vec<TestCase<op::itof_i32_f16::Routine>> {
+    cases![]
+}
+
+#[cfg(f16_enabled)]
+fn itof_i64_f16_cases() -> Vec<TestCase<op::itof_i64_f16::Routine>> {
+    cases![]
+}
+
+#[cfg(f16_enabled)]
+fn itof_i128_f16_cases() -> Vec<TestCase<op::itof_i128_f16::Routine>> {
+    cases![]
+}
+
 fn itof_i32_f32_cases() -> Vec<TestCase<op::itof_i32_f32::Routine>> {
     cases![]
 }
@@ -456,6 +471,21 @@ fn itof_i64_f128_cases() -> Vec<TestCase<op::itof_i64_f128::Routine>> {
 
 #[cfg(f128_enabled)]
 fn itof_i128_f128_cases() -> Vec<TestCase<op::itof_i128_f128::Routine>> {
+    cases![]
+}
+
+#[cfg(f16_enabled)]
+fn itof_u32_f16_cases() -> Vec<TestCase<op::itof_u32_f16::Routine>> {
+    cases![]
+}
+
+#[cfg(f16_enabled)]
+fn itof_u64_f16_cases() -> Vec<TestCase<op::itof_u64_f16::Routine>> {
+    cases![]
+}
+
+#[cfg(f16_enabled)]
+fn itof_u128_f16_cases() -> Vec<TestCase<op::itof_u128_f16::Routine>> {
     cases![]
 }
 

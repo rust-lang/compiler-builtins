@@ -434,6 +434,33 @@ const ALL_OPERATIONS_NESTED: &[NestedOp] = &[
     NestedOp {
         rust_sig: Signature {
             args: &[Ty::I32],
+            returns: &[Ty::F16],
+        },
+        c_sig: None,
+        fn_list: &["itof_i32_f16"],
+        scope: OpScope::BuiltinsPublic,
+    },
+    NestedOp {
+        rust_sig: Signature {
+            args: &[Ty::I64],
+            returns: &[Ty::F16],
+        },
+        c_sig: None,
+        fn_list: &["itof_i64_f16"],
+        scope: OpScope::BuiltinsPublic,
+    },
+    NestedOp {
+        rust_sig: Signature {
+            args: &[Ty::I128],
+            returns: &[Ty::F16],
+        },
+        c_sig: None,
+        fn_list: &["itof_i128_f16"],
+        scope: OpScope::BuiltinsPublic,
+    },
+    NestedOp {
+        rust_sig: Signature {
+            args: &[Ty::I32],
             returns: &[Ty::F32],
         },
         c_sig: None,
@@ -510,6 +537,33 @@ const ALL_OPERATIONS_NESTED: &[NestedOp] = &[
         },
         c_sig: None,
         fn_list: &["itof_i128_f128"],
+        scope: OpScope::BuiltinsPublic,
+    },
+    NestedOp {
+        rust_sig: Signature {
+            args: &[Ty::U32],
+            returns: &[Ty::F16],
+        },
+        c_sig: None,
+        fn_list: &["itof_u32_f16"],
+        scope: OpScope::BuiltinsPublic,
+    },
+    NestedOp {
+        rust_sig: Signature {
+            args: &[Ty::U64],
+            returns: &[Ty::F16],
+        },
+        c_sig: None,
+        fn_list: &["itof_u64_f16"],
+        scope: OpScope::BuiltinsPublic,
+    },
+    NestedOp {
+        rust_sig: Signature {
+            args: &[Ty::U128],
+            returns: &[Ty::F16],
+        },
+        c_sig: None,
+        fn_list: &["itof_u128_f16"],
         scope: OpScope::BuiltinsPublic,
     },
     NestedOp {
