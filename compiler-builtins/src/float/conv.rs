@@ -40,9 +40,16 @@ mod int_to_float {
     fn m_adj<F: Float>(m_base: F::Int, dropped_bits: F::Int) -> F::Int {
         // Branchlessly extract a `1` if rounding up should happen, 0 otherwise
         // This accounts for rounding to even.
-        let adj = (dropped_bits - ((dropped_bits >> (F::BITS - 1)) & !m_base)) >> (F::BITS - 1);
 
-        // Add one when we need to round up. Break ties to even.
+        // Set if the lowest mantissa bit is 0 and the top dropped bit is 1.
+        let round_bit = (dropped_bits >> (F::BITS - 1)) & !m_base;
+        // Set if:
+        // * The dropped bits are `0x1xxx...xxx` with `xxx...xxx > 0`, regardless of `round_bit`,
+        //   since subtracting one won't affect the top bit.
+        // * The dropped bits are `0x1000...000` if `round_bit` is set (i.e. lowest mantissa is
+        //   zero) because subtraction flips the top bit.
+        let adj = (dropped_bits - round_bit) >> (F::BITS - 1);
+        // Round up if needed.
         m_base + adj
     }
 
@@ -127,7 +134,7 @@ mod int_to_float {
         let m_base: u32 = (i_m >> shift_f_lt_i::<u64, f32>()) as u32;
         // The entire lower half of `i` will be truncated (masked portion), plus the
         // next `EXP_BITS` bits.
-        let adj = ((i_m >> f32::EXP_BITS) | i_m & 0xFFFF) as u32;
+        let adj = ((i_m >> f32::EXP_BITS) | (i_m & 0xFFFF)) as u32;
         let m = m_adj::<f32>(m_base, adj);
         let e = if i == 0 { 0 } else { exp::<u64, f32>(n) - 1 };
         repr::<f32>(e, m)
@@ -185,7 +192,7 @@ mod int_to_float {
         let m_base: u64 = (i_m >> shift_f_lt_i::<u128, f64>()) as u64;
         // The entire lower half of `i` will be truncated (masked portion), plus the
         // next `EXP_BITS` bits.
-        let adj = ((i_m >> f64::EXP_BITS) | i_m & 0xFFFF_FFFF) as u64;
+        let adj = ((i_m >> f64::EXP_BITS) | (i_m & 0xFFFF_FFFF)) as u64;
         let m = m_adj::<f64>(m_base, adj);
         let e = if i == 0 { 0 } else { exp::<u128, f64>(n) - 1 };
         repr::<f64>(e, m)
