@@ -75,3 +75,20 @@ global_asm!(
     include_str!("hexagon/umodsi3.s"),
     options(raw)
 );
+
+#[cfg(all(
+    target_feature = "hvxv79",
+    target_feature = "hvx-ieee-fp",
+    target_feature = "hvx-qfloat",
+))]
+global_asm!(
+    include_str!("hexagon/ieee_qfloat_conv_hf_to_b_rne.s"),
+    include_str!("hexagon/ieee_qfloat_conv_hf_to_h_rne.s"),
+    include_str!("hexagon/ieee_qfloat_conv_hf_to_ub_rne.s"),
+    include_str!("hexagon/ieee_qfloat_conv_hf_to_uh_rne.s"),
+    include_str!("hexagon/ieee_qfloat_fast_convert_hf_to_b_rne.s"),
+    include_str!("hexagon/ieee_qfloat_fast_convert_hf_to_h_rne.s"),
+    include_str!("hexagon/ieee_qfloat_fast_convert_hf_to_ub_rne.s"),
+    include_str!("hexagon/ieee_qfloat_fast_convert_hf_to_uh_rne.s"),
+    options(raw)
+);
