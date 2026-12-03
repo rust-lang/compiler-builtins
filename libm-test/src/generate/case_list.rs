@@ -1522,7 +1522,42 @@ fn nextafterf_cases() -> Vec<TestCase<op::nextafterf::Routine>> {
 }
 
 fn pow_cases() -> Vec<TestCase<op::pow::Routine>> {
-    cases![]
+    cases![
+        // `|1 - x| <= 2^-20` with `|y| > 2^31`. These were 300-480 ulp off while `IVLN2_H` had more
+        // significant bits than that branch allows. The random and spaced generators almost never
+        // reach this region.
+        ((0.9999999, 6e9), 2.6503178793012266e-261),
+        ((-0.9999999, 6e9), 2.6503178793012266e-261),
+        ((-0.9999999, 6000000003.0), -2.650317084205943e-261),
+        (
+            (
+                hf64!("0x1.000003018b055p+0"),
+                hf64!("0x1.37aaa0223f813p+31")
+            ),
+            hf64!("0x1.c24415dd39d23p+675")
+        ),
+        (
+            (
+                hf64!("0x1.000002cc925b5p+0"),
+                hf64!("-0x1.b5f9d42aa1295p+31")
+            ),
+            hf64!("0x1.9749ace9798f0p-885")
+        ),
+        (
+            (
+                hf64!("0x1.fffff9903e732p-1"),
+                hf64!("0x1.24840f77be1b1p+31")
+            ),
+            hf64!("0x1.e679b43b3a6e7p-680")
+        ),
+        (
+            (
+                hf64!("0x1.fffffa27b4dd2p-1"),
+                hf64!("-0x1.61b3b32e856f1p+31")
+            ),
+            hf64!("0x1.8ec682a8d54d0p+745")
+        ),
+    ]
 }
 
 fn powf_cases() -> Vec<TestCase<op::powf::Routine>> {
