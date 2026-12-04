@@ -232,7 +232,7 @@ This Rust library contains the following copyrights:
 Portions of this software are derived from third-party works licensed under
 terms compatible with the above MIT license:
 
-* musl libc https://www.musl-libc.org/. This library contains the following
+* musl libc https://musl.libc.org/. This library contains the following
   copyright:
 
       Copyright © 2005-2020 Rich Felker, et al.
