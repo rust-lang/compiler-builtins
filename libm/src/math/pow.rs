@@ -86,8 +86,11 @@ const CP: f64 = 9.61796693925975554329e-01; /* 0x3feec709_dc3a03fd =2/(3ln2) */
 const CP_H: f64 = 9.61796700954437255859e-01; /* 0x3feec709_e0000000 =(float)cp */
 const CP_L: f64 = -7.02846165095275826516e-09; /* 0xbe3e2fe0_145b01f5 =tail of cp_h*/
 const IVLN2: f64 = 1.44269504088896338700e+00; /* 0x3ff71547_652b82fe =1/ln2 */
-const IVLN2_H: f64 = 1.44269502162933349609e+00; /* 0x3ff71547_60000000 =24b 1/ln2*/
-const IVLN2_L: f64 = 1.92596299112661746887e-08; /* 0x3e54ae0b_f85ddf44 =1/ln2 tail*/
+// `IVLN2_H * t` must be exact, and `t` has up to 32 significant bits where it is used, so the head
+// can have at most 21. fdlibm's `0x3ff71547_60000000` has 24 and cost up to ~600 ulp there; OpenJDK
+// fixed its port the same way (JDK-8326547).
+const IVLN2_H: f64 = 1.44269466400146484375e+00; /* 0x3ff71547_00000000 =21b 1/ln2*/
+const IVLN2_L: f64 = 3.76887498563609911454e-07; /* 0x3e994ae0_bf85ddf4 =1/ln2 tail*/
 
 /// Returns `x` to the power of `y` (f64).
 #[cfg_attr(assert_no_panic, no_panic::no_panic)]
