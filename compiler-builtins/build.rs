@@ -29,11 +29,11 @@ fn main() {
     let cwd = env::current_dir().unwrap();
     println!("cargo:compiler-rt={}", cwd.join("compiler-rt").display());
 
-    // Forcibly enable memory intrinsics on wasm & SGX as we don't have a libc to
-    // provide them.
+    // Forcibly enable memory intrinsics on targets that do not provide them.
     if (cfg.target_triple.contains("wasm") && !cfg.target_triple.contains("wasi"))
         || (cfg.target_triple.contains("sgx") && cfg.target_triple.contains("fortanix"))
         || cfg.target_triple.contains("-none")
+        || cfg.target_triple.contains("amdgcn")
         || cfg.target_triple.contains("nvptx")
         || cfg.target_triple.contains("uefi")
         || cfg.target_triple.contains("xous")
