@@ -62,6 +62,23 @@ setup_environment() {
         profile_flag="--profile"
     fi
 
+
+    if [ "${BUILD_ONLY:-}" != "1" ]; then
+        # Get a quick performance score
+        cargo run -p sysbench --target "$target" --release
+
+        # Collect the CPU flags we care about
+        cpuinfo="$(cargo run -p cpuinfo --target "$target")"
+        if echo "$cpuinfo" | grep "test-with-machine-featuress:true"; then
+            test_with_machine_features=1
+        else
+            test_with_machine_features=0
+        fi
+        machine_features="$(
+            echo "$cpuinfo" | grep "machine-features:" | cut -d":" -f2
+        )"
+    fi
+
     mflags=()
 
     # We enumerate features manually.
@@ -119,9 +136,6 @@ test_builtins() {
     if [ "${BUILD_ONLY:-}" = "1" ]; then
         echo "no tests to run for build-only targets"
     else
-        # Get a quick performance score
-        cargo run -p sysbench --target "$target" --release
-
         cmd=(
             "${test_runner[@]}"
             --package builtins-test
@@ -227,6 +241,12 @@ test_libm() {
         asgroup "${cmd[@]}" "$profile_flag" release-checked --features arch
         asgroup "${cmd[@]}" "$profile_flag" release-checked --features arch,unstable-intrinsics
         asgroup "${cmd[@]}" "$profile_flag" release-checked --features arch,unstable-intrinsics --benches
+
+        # Run again if the host has target features that we consume
+        if [ "$test_with_machine_features" != "0" ]; then
+            RUSTFLAGS="$RUSTFLAGS -Ctarget-feature=$machine_features" \
+                asgroup "${cmd[@]}" -p libm -p libm-test --features arch,unstable-intrinsics
+        fi
 
         # Ensure that the routines do not panic.
         #
