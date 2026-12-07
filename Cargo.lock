@@ -306,6 +306,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpuinfo"
+version = "0.1.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
