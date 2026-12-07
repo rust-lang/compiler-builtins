@@ -4,6 +4,7 @@ members = [
     "builtins-shim",
     "builtins-test",
     "crates/api-list-common",
+    "crates/cpuinfo",
     "crates/libm-macros",
     "crates/musl-math-sys",
     "crates/panic-handler",
