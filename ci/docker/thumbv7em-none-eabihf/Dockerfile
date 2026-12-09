@@ -1,4 +1,4 @@
-ARG IMAGE=ubuntu:26.04
+ARG IMAGE=ubuntu:26.10
 FROM $IMAGE
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -6,5 +6,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     gcc-arm-none-eabi \
     libc6-dev \
-    libnewlib-arm-none-eabi
+    picolibc-arm-none-eabi
 ENV BUILD_ONLY=1
