@@ -23,6 +23,13 @@ for target in "${targets[@]}"; do
         --target "$target" \
         -- mem
 
+    cargo miri test \
+        --manifest-path builtins-test/Cargo.toml \
+        --no-default-features \
+        --features optimize-for-size-aggressive \
+        --target "$target" \
+        -- mem
+
     # Run the `libm` tests as well, but not `libm-test` to avoid this taking
     # too long.
     cargo miri test \

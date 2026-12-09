@@ -149,6 +149,7 @@ test_builtins() {
         asgroup "${cmd[@]}" --benches --release
         asgroup "${cmd[@]}" --no-default-features
         asgroup "${cmd[@]}" --no-default-features --release
+        asgroup "${cmd[@]}" --features optimize-for-size-aggressive
 
         # Validate that having a verbatim path for the target directory works
         # (trivial to regress using `/` in paths to build artifacts rather than
