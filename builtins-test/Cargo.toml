@@ -27,6 +27,7 @@ rustc_apfloat.workspace = true
 # dependency with `default-features=false`.
 default = ["compiler_builtins/arch"]
 c = ["compiler_builtins/c"]
+optimize-for-size-aggressive = ["compiler_builtins/optimize-for-size-aggressive"]
 
 # Enable icount benchmarks (requires gungraun-runner and valgrind locally)
 icount = ["dep:gungraun"]
