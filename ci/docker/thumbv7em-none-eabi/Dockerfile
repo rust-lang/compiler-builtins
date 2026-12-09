@@ -1,4 +1,4 @@
-ARG IMAGE=ubuntu:26.10
+ARG IMAGE=ubuntu:stonking-20261117.1
 FROM $IMAGE
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
