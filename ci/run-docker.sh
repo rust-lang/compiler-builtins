@@ -17,6 +17,7 @@ run() {
 
     echo "testing target: $target"
 
+    echo "::group::setup docker environment"
     emulated=""
     target_arch="$(echo "$target" | cut -d'-' -f1)"
     if [ "$target_arch" != "$host_arch" ]; then
@@ -66,11 +67,15 @@ run() {
     fi
 
     run_cmd="$run_cmd ci/run.sh $target"
+    echo "::endgroup"
 
+    echo "::group::docker build"
     docker "${build_cmd[@]:-build}" \
         -t "builtins-$target" \
         "${build_args[@]:-}" \
         "ci/docker/$target"
+    echo "::endgroup"
+
     docker run \
         --rm \
         -e CI \
