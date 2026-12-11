@@ -1,6 +1,7 @@
 //! A generator that checks a handful of cases near infinities, zeros, asymptotes, and NaNs.
 
 use libm::support::{CastInto, Float, Int, MinInt};
+use serde_json::json;
 
 use crate::domain::get_domain;
 use crate::generate::{KnownSize, product2, product3};
@@ -81,14 +82,14 @@ fn float_edge_cases<F: Float>(
 
     let count = ret.len().try_into().unwrap();
 
-    test_log(&format!(
-        "{gen_kind:?} {basis:?} {fn_ident} arg {arg}/{args}: {count} edge cases",
-        gen_kind = ctx.gen_kind,
-        basis = ctx.basis,
-        fn_ident = ctx.fn_ident,
-        arg = argnum + 1,
-        args = ctx.input_count(),
-    ));
+    test_log(&json! {{
+        "kind": ctx.gen_kind.as_str(),
+        "basis": ctx.basis.as_str(),
+        "fn_ident": ctx.fn_ident.as_str(),
+        "arg": argnum + 1,
+        "arg_count": ctx.input_count(),
+        "cases": count,
+    }});
 
     (ret.into_iter(), count)
 }
@@ -189,14 +190,14 @@ where
     values.dedup();
     let count = values.len().try_into().unwrap();
 
-    test_log(&format!(
-        "{gen_kind:?} {basis:?} {fn_ident} arg {arg}/{args}: {count} edge cases",
-        gen_kind = ctx.gen_kind,
-        basis = ctx.basis,
-        fn_ident = ctx.fn_ident,
-        arg = argnum + 1,
-        args = ctx.input_count(),
-    ));
+    test_log(&json! {{
+        "kind": ctx.gen_kind.as_str(),
+        "basis": ctx.basis.as_str(),
+        "fn_ident": ctx.fn_ident.as_str(),
+        "arg": argnum + 1,
+        "arg_count": ctx.input_count(),
+        "cases": count,
+    }});
 
     (values.into_iter(), count)
 }

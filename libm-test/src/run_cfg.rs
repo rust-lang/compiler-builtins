@@ -4,7 +4,8 @@ use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 use std::{env, fmt, str};
 
-use crate::generate::random::{SEED, SEED_ENV};
+use serde_json::json;
+
 use crate::{BaseName, Group, Identifier, Ty, test_log};
 
 /// The environment variable indicating which extensive tests should be run.
@@ -122,7 +123,7 @@ impl CheckCtx {
 }
 
 /// Possible items to test against
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckBasis {
     /// Check against Musl's math sources.
     Musl,
@@ -130,6 +131,16 @@ pub enum CheckBasis {
     Mpfr,
     /// Benchmarks or other times when this is not relevant.
     None,
+}
+
+impl CheckBasis {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CheckBasis::Musl => "musl",
+            CheckBasis::Mpfr => "mpfr",
+            CheckBasis::None => "none",
+        }
+    }
 }
 
 /// The different kinds of generators that provide test input, which account for input pattern
@@ -144,6 +155,17 @@ pub enum GeneratorKind {
     Random,
     /// A provided test case list.
     List,
+}
+
+impl GeneratorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GeneratorKind::EdgeCases => "edge_cases",
+            GeneratorKind::Spaced => "spaced",
+            GeneratorKind::Random => "random",
+            GeneratorKind::List => "list",
+        }
+    }
 }
 
 /// A list of all functions that should get extensive tests, as configured by environment variable.
@@ -332,27 +354,16 @@ pub fn arg_max_iterations(ctx: &CheckCtx, argnum: usize) -> u64 {
 
     let total = ntests.saturating_pow(t_env.input_count.try_into().unwrap());
 
-    let seed_msg = match ctx.gen_kind {
-        GeneratorKind::Spaced => String::new(),
-        GeneratorKind::Random => {
-            format!(
-                " using `{SEED_ENV}={}`",
-                str::from_utf8(SEED.as_slice()).unwrap()
-            )
-        }
-        GeneratorKind::EdgeCases | GeneratorKind::List => unimplemented!(),
-    };
-
-    test_log(&format!(
-        "{gen_kind:?} {basis:?} {fn_ident} arg {arg}/{args}: {ntests} iterations \
-         ({total} total){seed_msg}{omsg}",
-        gen_kind = ctx.gen_kind,
-        basis = ctx.basis,
-        fn_ident = ctx.fn_ident,
-        arg = argnum + 1,
-        args = t_env.input_count,
-        omsg = if overridden { " (overridden)" } else { "" }
-    ));
+    test_log(&json! {{
+        "kind": ctx.gen_kind.as_str(),
+        "basis": ctx.basis.as_str(),
+        "fn_ident": ctx.fn_ident.as_str(),
+        "arg": argnum + 1,
+        "arg_count": t_env.input_count,
+        "count": ntests,
+        "total": total,
+        "count_overridden": overridden
+    }});
 
     ntests
 }

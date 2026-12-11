@@ -17,9 +17,9 @@ mod test_traits;
 
 use std::env;
 use std::fs::File;
-use std::io::Write;
+use std::io::{LineWriter, Write};
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::Mutex;
 use std::time::SystemTime;
 
 pub use f8_impl::{f8, hf8};
@@ -38,7 +38,10 @@ pub use run_cfg::{
     CheckBasis, CheckCtx, EXTENSIVE_ENV, GeneratorKind, bigint_fuzz_iteration_count,
     skip_extensive_test,
 };
+use serde_json::{Value, json};
 pub use test_traits::{CheckOutput, Tuple, TupleCall};
+
+use crate::generate::random::{SEED, SEED_ENV};
 
 /// Result type for tests is usually from `anyhow`. Most times there is no success value to
 /// propagate.
@@ -62,51 +65,60 @@ pub const fn ci() -> bool {
     }
 }
 
-/// Print to stderr and additionally log it to `target/test-log.txt`. This is useful for saving
+/// Print to stderr and additionally log it to `target/test-log.jsonl`. This is useful for saving
 /// output that would otherwise be consumed by the test harness.
-pub fn test_log(s: &str) {
-    // Handle to a file opened in append mode, unless a suitable path can't be determined.
-    static OUTFILE: LazyLock<Option<File>> = LazyLock::new(|| {
+pub fn test_log(v: &Value) {
+    /// Handle to a file opened in append mode, unless a suitable path can't be determined.
+    static OUTFILE1: Mutex<Option<LineWriter<File>>> = Mutex::new(None);
+    let mut guard = OUTFILE1.lock().unwrap();
+    if guard.is_none() {
         // If the target directory is overridden, use that environment variable. Otherwise, save
         // at the default path `{workspace_root}/target`.
         let target_dir = match env::var("CARGO_TARGET_DIR") {
             Ok(s) => PathBuf::from(s),
             Err(_) => {
                 let Ok(x) = env::var("CARGO_MANIFEST_DIR") else {
-                    return None;
+                    return;
                 };
 
                 PathBuf::from(x).join("../target")
             }
         };
-        let outfile = target_dir.join("test-log.txt");
+        let outfile = target_dir.join("test-log.jsonl");
 
-        let mut f = File::options()
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let cargo_features = env!("CFG_CARGO_FEATURES").split(",").collect::<Vec<_>>();
+        let target_features = env!("CFG_TARGET_FEATURES").split(",").collect::<Vec<_>>();
+
+        let j = json! {{
+            "kind": "setup",
+            "timestamp": now.as_secs(),
+            "arch": env::consts::ARCH,
+            "os": env::consts::OS,
+            "bits": usize::BITS,
+            "emulated": emulated(),
+            "ci": ci(),
+            "cargo_features": cargo_features,
+            "opt_level": env!("CFG_OPT_LEVEL"),
+            "extensive_iterations": extensive_max_iterations(),
+            "target_features": target_features,
+            SEED_ENV: str::from_utf8(SEED.as_slice()).unwrap(),
+        }};
+
+        let f = File::options()
             .create(true)
             .append(true)
             .open(outfile)
             .expect("failed to open logfile");
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
+        let mut f = LineWriter::new(f);
+        writeln!(&mut f, "{j}").unwrap();
 
-        writeln!(f, "\n\nTest run at {}", now.as_secs()).unwrap();
-        writeln!(f, "arch: {}", env::consts::ARCH).unwrap();
-        writeln!(f, "os: {}", env::consts::OS).unwrap();
-        writeln!(f, "bits: {}", usize::BITS).unwrap();
-        writeln!(f, "emulated: {}", emulated()).unwrap();
-        writeln!(f, "ci: {}", ci()).unwrap();
-        writeln!(f, "cargo features: {}", env!("CFG_CARGO_FEATURES")).unwrap();
-        writeln!(f, "opt level: {}", env!("CFG_OPT_LEVEL")).unwrap();
-        writeln!(f, "target features: {}", env!("CFG_TARGET_FEATURES")).unwrap();
-        writeln!(f, "extensive iterations {}", extensive_max_iterations()).unwrap();
+        *guard = Some(f);
+    };
+    let f = guard.as_mut().unwrap();
 
-        Some(f)
-    });
-
-    eprintln!("{s}");
-
-    if let Some(mut f) = OUTFILE.as_ref() {
-        writeln!(f, "{s}").unwrap();
-    }
+    eprintln!("{v}");
+    writeln!(f, "{v}").unwrap();
 }
