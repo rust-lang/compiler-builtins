@@ -1,6 +1,7 @@
 #[macro_use]
 pub mod macros;
 mod big;
+mod dsigfloat;
 mod env;
 // Runtime feature detection requires atomics.
 #[cfg(target_has_atomic = "ptr")]
@@ -15,6 +16,7 @@ pub use big::{i256, u256};
 // Clippy seems to have a false positive
 #[allow(unused_imports, clippy::single_component_path_imports)]
 pub(crate) use cfg_select_nofmt;
+pub use dsigfloat::DSigFloat;
 pub use env::{FpResult, Round, Status};
 #[allow(unused_imports)]
 pub use float_traits::{Float, HalfRep, IntTy, NarrowFloat, WideFloat};

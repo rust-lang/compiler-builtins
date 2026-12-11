@@ -782,6 +782,12 @@
         ],
         "type": "f32"
     },
+    "log2p1": {
+        "sources": [
+            "libm/src/math/log2p1.rs"
+        ],
+        "type": "f64"
+    },
     "logf": {
         "sources": [
             "libm/src/math/logf.rs"
