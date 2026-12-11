@@ -77,6 +77,8 @@ setup_environment() {
     # We need to specifically skip tests for musl-math-sys on systems that can't
     # build musl since otherwise `--all` will activate it.
     case "$target" in
+        # There is no sparc port
+        *sparc*) mflags+=(--exclude musl-math-sys) ;;
         # Musl uses `__attribute__` a lot which MSVC doesn't support
         *windows-msvc*) mflags+=(--exclude musl-math-sys) ;;
         # Possible with a patch for `a_clz_64`, but this is a build-only target so

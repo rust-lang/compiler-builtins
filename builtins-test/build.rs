@@ -65,6 +65,9 @@ fn main() {
         // FIXME: We get different results from the builtin functions. See
         // <https://github.com/rust-lang/compiler-builtins/pull/606#issuecomment-2105657287>.
         || cfg.target_arch == "powerpc64"
+        // Platform has inaccurate results
+        // <https://github.com/rust-lang/compiler-builtins/issues/1388>
+        || cfg.target_arch == "sparc64"
     {
         to_set.insert(SetCfg::NoSysF128);
     }

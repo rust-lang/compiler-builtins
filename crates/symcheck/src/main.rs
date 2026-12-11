@@ -488,6 +488,11 @@ fn verify_no_duplicates(archive: &BinFile) {
             return;
         }
 
+        // The SPARC thunk shows up in every CGU
+        if sym.name.starts_with("__sparc_get_pc_thunk") {
+            return;
+        }
+
         // GDB pretty printing symbols may show up more than once but are weak.
         if sym.section == ".debug_gdb_scripts" && sym.is_weak {
             return;
