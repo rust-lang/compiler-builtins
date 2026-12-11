@@ -93,7 +93,7 @@ jobs:
         - target: powerpc64le-unknown-linux-gnu
           os: ubuntu-26.04
         - target: powerpc64le-unknown-linux-gnu
-          os: ubuntu-24.04-ppc64le
+          os: ubuntu-26.04-ppc64le
         # FIXME(ci): re-enable these once more capacity is avialable
         # - target: riscv64gc-unknown-linux-gnu
         #   os: ["self-hosted", "linux", "riscv64"]
@@ -102,7 +102,7 @@ jobs:
         # - target: s390x-unknown-linux-gnu
         #   os: self-hosted-linux-s390x-resolute-large-rust # resolute == ubuntu-26.04
         - target: s390x-unknown-linux-gnu
-          os: ubuntu-24.04-s390x
+          os: ubuntu-26.04-s390x
         - target: sparc64-unknown-linux-gnu
           os: ubuntu-26.04
         - target: thumbv6m-none-eabi
