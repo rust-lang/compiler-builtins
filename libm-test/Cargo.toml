@@ -14,6 +14,7 @@ gmp-mpfr-sys = { workspace = true, optional = true }
 libm = { workspace = true, default-features = false, features = ["unstable-public-internals"] }
 libm-macros.workspace = true
 musl-math-sys = { workspace = true, optional = true }
+numeric-test.workspace = true
 paste.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
@@ -42,7 +43,7 @@ rayon.workspace = true
 default = ["build-mpfr", "unstable-float", "compiler_builtins/arch"]
 
 # Propagated from libm because this affects which functions we test.
-unstable-float = ["libm/unstable-float", "rug?/nightly-float"]
+unstable-float = ["libm/unstable-float", "numeric-test/unstable-float", "rug?/nightly-float"]
 
 # Generate tests which are random inputs and the outputs are calculated with
 # musl libc.

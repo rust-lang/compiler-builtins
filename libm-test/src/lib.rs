@@ -5,7 +5,6 @@
 
 pub mod builtins_wrapper;
 pub mod domain;
-mod f8_impl;
 pub mod generate;
 #[cfg(feature = "build-mpfr")]
 pub mod mpfloat;
@@ -22,7 +21,6 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-pub use f8_impl::{f8, hf8};
 pub use libm::support::{Float, Int, IntTy, MinInt};
 // Dev deps can't be optional, needed to avoid unused warnings
 #[cfg(feature = "build-musl")]

@@ -1,0 +1,18 @@
+[package]
+name = "numeric-test"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+libm = { workspace = true, default-features = false, features = ["unstable-public-internals"] }
+
+[features]
+unstable-float = ["libm/unstable-float"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+  # Unstable cfg that we may use
+  'cfg(target_has_reliable_f16)',
+  'cfg(target_has_reliable_f128)',
+] }

@@ -248,8 +248,9 @@ pub fn full_range<I: MinInt>() -> RangeInclusive<I> {
 mod tests {
     use std::cmp::max;
 
+    use numeric_test::f8;
+
     use super::*;
-    use crate::f8;
 
     #[test]
     fn test_next_up_down() {

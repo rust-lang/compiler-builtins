@@ -1,20 +1,29 @@
+//! Pattern generation algorithms.
+
 use libm::support::{Float, Int, MinInt};
 
 /// Iterate all the bitwise subsets of the given mask.
 ///
 /// Produces the same sequence as `(0..=uN::MAX).filter(|x| x & !mask == 0)`,
-/// but each item is generated in O(1) time.
+/// but each item is generated in O(1) time. Returns the iterator and an exact
+/// count of total iterations.
 ///
 /// # Panics
 ///
-/// Panics if the mask has all bits set.
+/// Panics if the mask has all bits set, or if the mask has $\ge 64$ bits set.
 ///
 /// # Example
 ///
-/// ```ignore
-/// assert!(bitwise_subsets(0b1001).eq([0b0000, 0b0001, 0b1000, 0b1001]));
 /// ```
-fn bitwise_subsets<I>(mask: I) -> impl Iterator<Item = I> + Clone
+/// use numeric_test::pattern::iter_bitmask;
+///
+/// assert_eq!(
+///     iter_bitmask(0b1001_u8).0.collect::<Vec<_>>(),
+///     [0b0000, 0b0001, 0b1000, 0b1001],
+/// );
+/// ```
+#[inline]
+pub fn iter_bitmask<I>(mask: I) -> (impl Iterator<Item = I> + Clone, u64)
 where
     I: Int<Unsigned = I>,
 {
@@ -22,9 +31,12 @@ where
         mask != I::MAX,
         "to optimize the implementation, varying every bit is not supported"
     );
+    let Some(total) = 1u64.checked_shl(mask.count_ones()) else {
+        panic!("would exceed u64::MAX iterations");
+    };
     let fixed = !mask;
     let counter = fixed - I::ONE;
-    BitwiseSubsetIter { fixed, counter }
+    (BitwiseSubsetIter { fixed, counter }, total)
 }
 
 #[derive(Clone, Debug)]
@@ -91,12 +103,22 @@ fn parallel_bit_extract<I: Int>(src: I, mask: I) -> I {
     r
 }
 
-/// Create a bitmask with `count` ones. The ones are filled in this order:
+/// Create a float bitmask with `count` ones, setting the most valuable bits to toggle. Useful with
+/// [`iter_bitmask`].
+///
+/// The ones are filled in this order:
 ///
 /// 1. Sign bit
 /// 2. Significand low bits
 /// 3. Significand high bits, exponent low bits, exponent high bits (increment together)
-fn most_wanted_float_bitmask<F: Float>(count: u32) -> F::Int {
+///
+/// ```
+/// use numeric_test::pattern::most_wanted_float_bitmask;
+///
+/// assert_eq!(most_wanted_float_bitmask::<f32>(3), 0b1_00000000_00000000000000000000011);
+/// assert_eq!(most_wanted_float_bitmask::<f32>(14), 0b1_11100111_11100000000000000001111);
+/// ```
+pub fn most_wanted_float_bitmask<F: Float>(count: u32) -> F::Int {
     if count == 0 {
         return F::Int::ZERO;
     }
@@ -113,9 +135,14 @@ fn most_wanted_float_bitmask<F: Float>(count: u32) -> F::Int {
     mask
 }
 
-/// Similar to `most_wanted_bitmask` but adds bits around the middle of the int rather than at
-/// a sign/exponent/significand boundary.
-fn most_wanted_int_bitmask<I: Int<Unsigned = I>>(count: u32) -> I {
+/// Create an int bitmask with `count` ones, setting the most valuable bits to toggle. Useful with
+/// [`iter_bitmask`].
+///
+/// the ones are filled in this order:
+///
+/// 1. 3 LSBs
+/// 2. The MSB and some bits in the middle (incremented together)
+pub fn most_wanted_int_bitmask<I: Int<Unsigned = I>>(count: u32) -> I {
     if count == 0 {
         return I::ZERO;
     }
@@ -146,42 +173,98 @@ fn high_mask_bits<I: Int>(count: u32, mask: I) -> I {
     mask & (mask << (mask.count_ones().saturating_sub(count)))
 }
 
-/// Biased generator for floats.
+/// Generate floats that are exhaustive within a pattern, setting remaining bits to `filler`.
 ///
-/// Starts with the first value of `fillers`, then toggles `bits_to_vary` bits exhaustively. Once
-/// that has completed, move on to the next filler.
+/// Starts with `filler` then toggles `bits_to_vary` bits exhaustively on top of it. The bits
+/// that get toggled are determined by [`most_wanted_float_bitmask`].
 ///
-/// The returned iterator will produce `fillers.len() << bits_to_vary` items.
-#[cfg_attr(not(test), expect(dead_code))]
-fn float_gen<F>(
+/// Returns the iterator and the total number of iterations.
+///
+/// ```
+/// use numeric_test::pattern::gen_pattern_exhaustive_floats;
+///
+/// let floats = gen_pattern_exhaustive_floats::<f32>(2, 0).0
+///     .map(f32::to_bits)
+///     .collect::<Vec<_>>();
+/// assert_eq!(
+///     floats,
+///     [
+///         0b0_00000000_00000000000000000000000,
+///         0b0_00000000_00000000000000000000001,
+///         0b1_00000000_00000000000000000000000,
+///         0b1_00000000_00000000000000000000001,
+///     ],
+/// );
+///
+/// let filler = 0b0_00000111_00000011110000000000000;
+/// let floats = gen_pattern_exhaustive_floats::<f32>(2, filler).0
+///     .map(f32::to_bits)
+///     .collect::<Vec<_>>();
+/// assert_eq!(
+///     floats,
+///     [
+///         0b0_00000111_00000011110000000000000,
+///         0b0_00000111_00000011110000000000001,
+///         0b1_00000111_00000011110000000000000,
+///         0b1_00000111_00000011110000000000001,
+///     ],
+/// );
+/// ```
+pub fn gen_pattern_exhaustive_floats<F>(
     bits_to_vary: u32,
-    fillers: impl IntoIterator<Item = F::Int>,
-) -> impl Iterator<Item = F>
+    filler: F::Int,
+) -> (impl Iterator<Item = F>, u64)
 where
     F: Float,
     F::Int: Int<Unsigned = F::Int>,
 {
     let varying = most_wanted_float_bitmask::<F>(bits_to_vary);
-    let patterns = bitwise_subsets(varying);
-
-    fillers
-        .into_iter()
-        .flat_map(move |preset| patterns.clone().map(move |x| x ^ preset))
-        .map(F::from_bits)
+    let (patterns, count) = iter_bitmask(varying);
+    (patterns.map(move |v| F::from_bits(v ^ filler)), count)
 }
 
-/// See [`float_gen`] docs for details.
-#[cfg_attr(not(test), expect(dead_code))]
-fn int_gen<I>(bits_to_vary: u32, fillers: impl IntoIterator<Item = I>) -> impl Iterator<Item = I>
+/// Generate ints that are exhaustive within a pattern, setting remaining bits to `filler`.
+///
+/// Starts with `filler` then toggles `bits_to_vary` bits exhaustively on top of it. The bits
+/// that get toggled are determined by [`most_wanted_int_bitmask`].
+///
+/// Returns the iterator and the total number of iterations.
+/// ```
+/// use numeric_test::pattern::gen_pattern_exhaustive_ints;
+///
+/// let ints = gen_pattern_exhaustive_ints::<u8>(2, 0).0.collect::<Vec<_>>();
+/// assert_eq!(
+///     ints,
+///     [
+///         0b0000_0000,
+///         0b0000_0001,
+///         0b0000_0010,
+///         0b0000_0011,
+///     ],
+/// );
+///
+/// let filler = 0b0011_1011;
+/// let ints = gen_pattern_exhaustive_ints::<u8>(2, filler).0.collect::<Vec<_>>();
+/// assert_eq!(
+///     ints,
+///     [
+///         0b0011_1011,
+///         0b0011_1010,
+///         0b0011_1001,
+///         0b0011_1000,
+///     ],
+/// );
+/// ```
+pub fn gen_pattern_exhaustive_ints<I>(
+    bits_to_vary: u32,
+    filler: I,
+) -> (impl Iterator<Item = I>, u64)
 where
     I: Int<Unsigned = I>,
 {
     let varying = most_wanted_int_bitmask::<I>(bits_to_vary);
-    let patterns = bitwise_subsets(varying);
-
-    fillers
-        .into_iter()
-        .flat_map(move |preset| patterns.clone().map(move |x| x ^ preset))
+    let (patterns, count) = iter_bitmask(varying);
+    (patterns.map(move |v| v ^ filler), count)
 }
 
 #[cfg(test)]
@@ -195,11 +278,11 @@ mod test {
         for mask in 0..u8::MAX {
             let expect = (0..=u8::MAX).filter(|x| x & !mask == 0);
             let total = expect.clone().count();
-            assert!(bitwise_subsets(mask).eq(expect.clone()));
+            assert!(iter_bitmask(mask).0.eq(expect.clone()));
 
             // Repeat and check size hints
             let mut with_hints = Vec::new();
-            let mut iter = bitwise_subsets(mask);
+            let (mut iter, count) = iter_bitmask(mask);
 
             while let Some(item) = iter.next() {
                 with_hints.push((item, iter.size_hint()));
@@ -213,6 +296,7 @@ mod test {
                 })
                 .collect::<Vec<_>>();
 
+            assert_eq!(count, expected_hints.len().try_into().unwrap());
             assert_eq!(with_hints, expected_hints);
             assert_eq!(iter.size_hint(), (0, Some(0)));
         }
@@ -221,29 +305,39 @@ mod test {
     #[test]
     fn size_hint() {
         for mask in 0..u8::MAX {
-            let iter = bitwise_subsets(mask);
+            let (iter, count) = iter_bitmask(mask);
+            assert_eq!(count, iter.clone().count().try_into().unwrap());
             assert_eq!(iter.size_hint().0, iter.clone().count());
         }
 
         for n in 0..128 {
             let mask = 1u128 << n;
-            let iter = bitwise_subsets(mask);
+            let (iter, count) = iter_bitmask(mask);
             assert_eq!(iter.size_hint().0, 2);
+            assert_eq!(count, 2);
         }
 
-        let iter = bitwise_subsets(usize::MAX >> 1);
+        let (iter, count) = iter_bitmask(usize::MAX >> 1);
         let expected = (usize::MAX >> 1) + 1;
+        assert_eq!(count, expected.try_into().unwrap());
         assert_eq!(iter.size_hint(), (expected, Some(expected)));
 
-        let iter = bitwise_subsets(usize::MAX - 1);
+        let (iter, count) = iter_bitmask(usize::MAX - 1);
         let expected = (usize::MAX >> 1) + 1;
+        assert_eq!(count, expected.try_into().unwrap());
         assert_eq!(iter.size_hint(), (expected, Some(expected)));
+    }
 
-        let iter = bitwise_subsets(usize::MAX as u128);
-        assert_eq!(iter.size_hint(), (usize::MAX, None));
+    #[test]
+    #[should_panic]
+    fn reject_all_bits() {
+        let _ = iter_bitmask(u32::MAX);
+    }
 
-        let iter = bitwise_subsets((1u128 << (usize::BITS + 1)) - 1);
-        assert_eq!(iter.size_hint(), (usize::MAX, None));
+    #[test]
+    #[should_panic]
+    fn reject_u64_max() {
+        let _ = iter_bitmask(u64::MAX as u128);
     }
 
     #[test]
@@ -351,10 +445,11 @@ mod test {
     }
 
     #[test]
-    #[cfg(f16_enabled)]
+    #[cfg(feature = "unstable-float")]
+    #[cfg(target_has_reliable_f16)]
     fn gen_with_fillers() {
-        let expected = [
-            // Filler: zeros
+        // Filler: zeros
+        let expected_zeros = [
             0b0_00000_0000000000,
             0b0_00000_0000000001,
             0b0_00000_0000000010,
@@ -363,7 +458,9 @@ mod test {
             0b1_00000_0000000001,
             0b1_00000_0000000010,
             0b1_00000_0000000011,
-            // Filler: ones
+        ];
+        // Filler: ones
+        let expected_ones = [
             0b1_11111_1111111111,
             0b1_11111_1111111110,
             0b1_11111_1111111101,
@@ -372,7 +469,9 @@ mod test {
             0b0_11111_1111111110,
             0b0_11111_1111111101,
             0b0_11111_1111111100,
-            // Filler: pattern
+        ];
+        // Filler: pattern
+        let expected_pat = [
             0b1_00110_1000101011,
             0b1_00110_1000101010,
             0b1_00110_1000101001,
@@ -382,16 +481,27 @@ mod test {
             0b0_00110_1000101001,
             0b0_00110_1000101000,
         ];
-        let v = float_gen::<f16>(3, [0, u16::MAX, 0b1_00110_1000101011])
+        let v = gen_pattern_exhaustive_floats::<f16>(3, 0)
+            .0
             .map(|x| x.to_bits())
             .collect::<Vec<_>>();
-        assert_eq!(expected.as_slice(), v);
+        assert_eq!(expected_zeros.as_slice(), v);
+        let v = gen_pattern_exhaustive_floats::<f16>(3, u16::MAX)
+            .0
+            .map(|x| x.to_bits())
+            .collect::<Vec<_>>();
+        assert_eq!(expected_ones.as_slice(), v);
+        let v = gen_pattern_exhaustive_floats::<f16>(3, 0b1_00110_1000101011)
+            .0
+            .map(|x| x.to_bits())
+            .collect::<Vec<_>>();
+        assert_eq!(expected_pat.as_slice(), v);
     }
 
     #[test]
     fn gen_int_with_fillers() {
-        let expected = [
-            // Filler: zeros
+        // Filler: zeros
+        let expected_zeros = [
             0b0000_0000_0000_0000,
             0b0000_0000_0000_0001,
             0b0000_0000_0000_0010,
@@ -400,7 +510,9 @@ mod test {
             0b0000_0000_0000_0101,
             0b0000_0000_0000_0110,
             0b0000_0000_0000_0111,
-            // Filler: ones
+        ];
+        // Filler: ones
+        let expected_ones = [
             0b1111_1111_1111_1111,
             0b1111_1111_1111_1110,
             0b1111_1111_1111_1101,
@@ -409,7 +521,9 @@ mod test {
             0b1111_1111_1111_1010,
             0b1111_1111_1111_1001,
             0b1111_1111_1111_1000,
-            // Filler: pattern
+        ];
+        // Filler: pattern
+        let expected_pat = [
             0b1001_1010_0010_1011,
             0b1001_1010_0010_1010,
             0b1001_1010_0010_1001,
@@ -419,13 +533,28 @@ mod test {
             0b1001_1010_0010_1101,
             0b1001_1010_0010_1100,
         ];
-        let v = int_gen::<u16>(3, [0, u16::MAX, 0b1001_1010_0010_1011]).collect::<Vec<_>>();
-        assert_eq!(expected.as_slice(), v);
+        let v = gen_pattern_exhaustive_ints::<u16>(3, 0)
+            .0
+            .collect::<Vec<_>>();
+        assert_eq!(expected_zeros.as_slice(), v);
+        let v = gen_pattern_exhaustive_ints::<u16>(3, u16::MAX)
+            .0
+            .collect::<Vec<_>>();
+        assert_eq!(expected_ones.as_slice(), v);
+        let v = gen_pattern_exhaustive_ints::<u16>(3, 0b1001_1010_0010_1011)
+            .0
+            .collect::<Vec<_>>();
+        assert_eq!(expected_pat.as_slice(), v);
     }
 
     #[test]
     fn gen_includes_specials() {
-        let v: Vec<_> = float_gen(5, vec![0, 0x7fffff, !0x7fffff, !0])
+        let v: Vec<_> = gen_pattern_exhaustive_floats(5, 0)
+            // iter_x_floats(5, vec![0, 0x7fffff, !0x7fffff, !0])
+            .0
+            .chain(gen_pattern_exhaustive_floats(5, u32::MAX).0)
+            .chain(gen_pattern_exhaustive_floats(5, f32::EXP_MASK).0)
+            // .chain(iter_x_floats(5, 1).0)
             .map(f32::to_bits)
             .collect();
         for x in &[
@@ -444,20 +573,27 @@ mod test {
     #[test]
     fn count() {
         for k in 0..10 {
-            assert!(float_gen::<f32>(k, vec![0]).count() == 1 << k);
-            assert!(float_gen::<f32>(k, vec![0, !0]).count() == 2 << k);
-            assert!(float_gen::<f32>(k, vec![0, 1, 2]).count() == 3 << k);
+            let iter_x_floats = gen_pattern_exhaustive_floats::<f32>(k, 0);
+            assert_eq!(iter_x_floats.0.count(), 1 << k);
+            assert_eq!(iter_x_floats.1, 1 << k);
         }
     }
 
     #[test]
     fn specific() {
-        let iter = float_gen::<f32>(1, vec![0]).map(f32::to_bits);
+        let iter = gen_pattern_exhaustive_floats::<f32>(1, 0)
+            .0
+            .map(f32::to_bits);
         assert!(iter.eq([0.0_f32.to_bits(), (-0.0_f32).to_bits()]));
-        let iter = float_gen::<f64>(1, vec![0]).map(f64::to_bits);
+        let iter = gen_pattern_exhaustive_floats::<f64>(1, 0)
+            .0
+            .map(f64::to_bits);
         assert!(iter.eq([0.0_f64.to_bits(), (-0.0_f64).to_bits()]));
 
-        let mut v: Vec<_> = float_gen::<f32>(5, vec![0]).map(f32::to_bits).collect();
+        let mut v: Vec<_> = gen_pattern_exhaustive_floats::<f32>(5, 0)
+            .0
+            .map(f32::to_bits)
+            .collect();
         assert!(v.len() == 32);
         assert!(v.is_sorted());
         v.dedup();
@@ -466,7 +602,10 @@ mod test {
             assert!(bits & 0xc0c0_0001 == bits);
         }
 
-        let mut v: Vec<_> = float_gen::<f64>(5, vec![0]).map(f64::to_bits).collect();
+        let mut v: Vec<_> = gen_pattern_exhaustive_floats::<f64>(5, 0)
+            .0
+            .map(f64::to_bits)
+            .collect();
         assert!(v.len() == 32);
         assert!(v.is_sorted());
         v.dedup();
