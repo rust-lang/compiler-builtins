@@ -18,6 +18,7 @@ paste.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
 rug = { workspace = true, optional = true }
+serde_json.workspace = true
 
 # Really dev dependencies, but those can't be optional
 criterion = { workspace = true, optional = true }

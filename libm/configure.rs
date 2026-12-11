@@ -198,13 +198,13 @@ pub fn emit(cfg: &Config) {
 /// Re-emit config that we make use of for test logging.
 fn emit_cfg_env(cfg: &Config) {
     println!(
-        "cargo:rustc-env=CFG_CARGO_FEATURES={:?}",
-        cfg.cargo_features
+        "cargo:rustc-env=CFG_CARGO_FEATURES={}",
+        cfg.cargo_features.join(",")
     );
     println!("cargo:rustc-env=CFG_OPT_LEVEL={}", cfg.opt_level);
     println!(
-        "cargo:rustc-env=CFG_TARGET_FEATURES={:?}",
-        cfg.target_features
+        "cargo:rustc-env=CFG_TARGET_FEATURES={}",
+        cfg.target_features.join(",")
     );
 }
 
