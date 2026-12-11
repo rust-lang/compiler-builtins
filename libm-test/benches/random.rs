@@ -136,6 +136,7 @@ libm_macros::for_each_function! {
         | fminimum_num
         | fminimum_numf
         | fminimumf
+        | log2p1
         | roundeven
         | roundevenf
         | ALL_F16
