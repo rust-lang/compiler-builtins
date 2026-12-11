@@ -5,7 +5,7 @@
 
 set -euxo pipefail
 
-host_arch="$(uname -m | sed 's/arm64/aarch64/')"
+host_arch_cfg="$(rustc --print cfg | grep target_arch)"
 
 # Directories and files that do not yet exist need to be created before
 # calling docker, otherwise docker will create them but they will be owned
@@ -19,8 +19,8 @@ run() {
 
     echo "::group::setup docker environment"
     emulated=""
-    target_arch="$(echo "$target" | cut -d'-' -f1)"
-    if [ "$target_arch" != "$host_arch" ]; then
+    target_arch_cfg="$(rustc --print cfg --target "$target" | grep target_arch)"
+    if [ "$target_arch_cfg" != "$host_arch_cfg" ]; then
         emulated=1
         echo "target is emulated"
     fi
