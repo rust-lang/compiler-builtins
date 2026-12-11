@@ -7,6 +7,7 @@ members = [
     "crates/cpuinfo",
     "crates/libm-macros",
     "crates/musl-math-sys",
+    "crates/numeric-test",
     "crates/panic-handler",
     "crates/symcheck",
     "crates/sysbench",
@@ -56,6 +57,7 @@ libm-test = { path = "libm-test", default-features = false }
 libtest-mimic = "0.8.1"
 musl-math-sys = { path = "crates/musl-math-sys" }
 no-panic = "0.1.36"
+numeric-test = { path = "crates/numeric-test" }
 object = { version = "0.41.0", features = ["wasm"] }
 panic-handler = { path = "crates/panic-handler" }
 paste = "1.0.15"

@@ -3,13 +3,15 @@
 use std::cmp::{self, Ordering};
 use std::{fmt, ops};
 
-use crate::Float;
+use libm::support::Float;
 
 /// Sometimes verifying float logic is easiest when all values can quickly be checked exhaustively
 /// or by hand.
 ///
 /// IEEE-754 compliant type that includes a 1 bit sign, 4 bit exponent, and 3 bit significand.
 /// Bias is -7.
+///
+/// Many constants are set to zero and many functions panic.
 ///
 /// Based on <https://en.wikipedia.org/wiki/Minifloat#Example_8-bit_float_(1.4.3)>.
 #[derive(Clone, Copy)]
@@ -521,7 +523,8 @@ impl fmt::LowerHex for f8 {
     }
 }
 
-pub const fn hf8(s: &str) -> f8 {
+#[expect(unused)]
+pub(crate) const fn hf8(s: &str) -> f8 {
     let Ok(bits) = libm::support::hex_float::parse_hex_exact(s, 8, 3) else {
         panic!()
     };
