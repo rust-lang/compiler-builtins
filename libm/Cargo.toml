@@ -52,3 +52,4 @@ unexpected_cfgs = { level = "warn", check-cfg = [
 
 [package.metadata.docs.rs]
 features = ["unstable-float"]
+rustdoc-args = ["--html-in-header", "katex-header.html"]
