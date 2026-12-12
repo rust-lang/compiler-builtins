@@ -294,6 +294,56 @@ pub trait Float:
         };
         Self::from_bits(next_bits)
     }
+
+    /// Add $a + b$, assuming $|a| \ge |b|$. Returns the rounded sum $s = a \oplus b$
+    /// and the exact error $t = a + b - (a \oplus b)$, and $s + t$ is the exact result.
+    fn fast_two_sum(self, b: Self) -> (Self, Self) {
+        let a = self;
+        let s = a + b;
+        let z = s - a; // exact
+        let t = b - z; // exact
+        (s, t)
+    }
+
+    /// Add $a$ to a double-float $b$, returning $(s_h, s_l)$ such that
+    /// $s_h + s_l \approx a + (b_h + b_l)$.
+    ///
+    /// Assumes $|a| \ge |b|$. CORE-MATH algorithm.
+    fn fast_sum(self, bh: Self, bl: Self) -> (Self, Self) {
+        let a = self;
+        let (hi, lo) = a.fast_two_sum(bh);
+        // |(a+bh)-(hi+lo)| <= 2^-105 |hi| and |lo| < ulp(hi)
+        let lo = lo + bl;
+        // |(a+bh+bl)-(hi+lo)| <= 2^-105 |hi| + ulp(lo),
+        // where |lo| <= ulp(hi) + |bl|.
+        (hi, lo)
+    }
+
+    /// Multiply exactly $a$ and $b$, such that $s_h + s_l = a * b$. CORE-MATH algorithm.
+    fn a_mul(self, b: Self) -> (Self, Self) {
+        let a = self;
+        let hi = a * b;
+        let lo = a.fma(b, -hi);
+        (hi, lo)
+    }
+
+    /// Multiply a float with a double-float (e.g. double with double-double): $a * (b_h + b_l)$.
+    /// CORE-MATH algorithm.
+    fn s_mul(self, bh: Self, bl: Self) -> (Self, Self) {
+        let a = self;
+        let (hi, lo) = a.a_mul(bh); // exact
+        let lo = a.fma(bl, lo);
+        (hi, lo)
+    }
+
+    /// Returns $(ah + al) * (bh + bl) - (al * bl)$. CORE-MATH algorithm.
+    fn d_mul(self, al: Self, bh: Self, bl: Self) -> (Self, Self) {
+        let ah = self;
+        let (hi, lo) = ah.a_mul(bh);
+        let lo = ah.fma(bl, lo);
+        let lo = al.fma(bh, lo);
+        (hi, lo)
+    }
 }
 
 /// Access the associated `Int` type from a float (helper to avoid ambiguous associated types).

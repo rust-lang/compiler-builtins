@@ -65,7 +65,7 @@ fn cr_exp2m1(x: f64) -> f64 {
 
             // scale x by 2^106
             let x = x * hf64!("0x1p106");
-            let (hi, lo) = a_mul(LN2H, x);
+            let (hi, lo) = LN2H.a_mul(x);
             let lo = LN2L.fma(x, lo);
             let h2 = hi + lo; // round to 53-bit precision
             // scale back, hoping to avoid double rounding
@@ -161,7 +161,7 @@ fn cr_exp2m1(x: f64) -> f64 {
             // log(2)^2/2*x^2
             const C2: f64 = hf64!("0x1.ebfbdff82c58fp-3"); // log(2)^2/2
 
-            let (hi, lo) = a_mul(LN2H, x);
+            let (hi, lo) = LN2H.a_mul(x);
             let lo = LN2L.fma(x, lo);
 
             // hi+lo approximates the first term x*log(2)
@@ -215,7 +215,7 @@ fn exp2m1_fast(x: f64, tiny: bool) -> (f64, f64, f64) {
 
     // now -54 < x < -0.125 or 0.125 < x < 1024: we approximate exp(x*log(2))
     // and subtract 1
-    let (hi, lo) = s_mul(x, LN2H, LN2L);
+    let (hi, lo) = x.s_mul(LN2H, LN2L);
 
     // s_mul (hi, lo, x, LN2H, LN2L) decomposes into:
     // a_mul (hi, t, x, LN2H)
@@ -238,9 +238,9 @@ fn exp2m1_fast(x: f64, tiny: bool) -> (f64, f64, f64) {
 
     // implies hi >= 1 and the fast_two_sum pre-condition holds
     let (hi, u) = if x >= 0.0 {
-        fast_two_sum(hi, -1.0)
+        hi.fast_two_sum(-1.0)
     } else {
-        fast_two_sum(-1.0, hi) // x < 0 thus hi <= 1
+        (-1.0).fast_two_sum(hi) // x < 0 thus hi <= 1
     };
     let lo = lo + u;
 
@@ -374,9 +374,9 @@ fn exp2m1_accurate(x: f64) -> f64 {
 
     // implies hi >= 1 and the fast_two_sum pre-condition holds
     let (hi, u) = if x >= 0.0 {
-        fast_two_sum(hi, -1.0)
+        hi.fast_two_sum(-1.0)
     } else {
-        fast_two_sum(-1.0, hi) // x < 0 thus hi <= 1
+        (-1.0).fast_two_sum(hi) // x < 0 thus hi <= 1
     };
 
     let lo = lo + u;
@@ -425,21 +425,21 @@ fn exp2m1_fast_tiny(x: f64) -> (f64, f64, f64) {
     let c4 = c8.fma(x4, c4); // degree 4
 
     // multiply c4 by x and add P[4]
-    let (hi, lo) = a_mul(c4, x);
-    let (hi, lo) = fast_sum(P[4], hi, lo);
+    let (hi, lo) = c4.a_mul(x);
+    let (hi, lo) = P[4].fast_sum(hi, lo);
 
     // multiply (hi,lo) by x and add P[2]+P[3]
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(P[2], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = P[2].fast_two_sum(hi);
     let lo = lo + (t + P[3]);
 
     // multiply (hi,lo) by x and add P[0]+P[1]
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(P[0], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = P[0].fast_two_sum(hi);
     let lo = lo + (t + P[1]);
 
     // multiply (hi,lo) by x
-    let (hi, lo) = s_mul(x, hi, lo);
+    let (hi, lo) = x.s_mul(hi, lo);
     let err = hf64!("0x1.4ep-66") * hi; // 2^-65.62 < 0x1.4ep-66
     (hi, lo, err)
 }
@@ -555,49 +555,49 @@ fn exp2m1_accurate_tiny(x: f64) -> f64 {
     let c13 = Q[21].fma(x2, c13); // degree 13
 
     // add Q[16]*x+c11*x2+c13*x4 to Q[15] (degree 9)
-    let (hi, lo) = fast_two_sum(Q[15], Q[16] * x + c11 * x2 + c13 * x4);
+    let (hi, lo) = Q[15].fast_two_sum(Q[16] * x + c11 * x2 + c13 * x4);
     // multiply hi+lo by x and add Q[14] (degree 8)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[14], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[14].fast_two_sum(hi);
     let lo = lo + t;
 
     // multiply hi+lo by x and add Q[12]+Q[13] (degree 7)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[12], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[12].fast_two_sum(hi);
     let lo = lo + (t + Q[13]);
 
     // multiply hi+lo by x and add Q[10]+Q[11] (degree 6)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[10], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[10].fast_two_sum(hi);
     let lo = lo + (t + Q[11]);
 
     // multiply hi+lo by x and add Q[8]+Q[9] (degree 5)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[8], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[8].fast_two_sum(hi);
     let lo = lo + (t + Q[9]);
 
     // multiply hi+lo by x and add Q[6]+Q[7] (degree 4)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[6], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[6].fast_two_sum(hi);
     let lo = lo + (t + Q[7]);
 
     // multiply hi+lo by x and add Q[4]+Q[5] (degree 3)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[4], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[4].fast_two_sum(hi);
     let lo = lo + (t + Q[5]);
 
     // multiply hi+lo by x and add Q[2]+Q[3] (degree 2)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[2], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[2].fast_two_sum(hi);
     let lo = lo + (t + Q[3]);
 
     // multiply hi+lo by x and add Q[0]+Q[1] (degree 2)
-    let (hi, lo) = s_mul(x, hi, lo);
-    let (hi, t) = fast_two_sum(Q[0], hi);
+    let (hi, lo) = x.s_mul(hi, lo);
+    let (hi, t) = Q[0].fast_two_sum(hi);
     let lo = lo + (t + Q[1]);
 
     // multiply hi+lo by x
-    let (hi, lo) = s_mul(x, hi, lo);
+    let (hi, lo) = x.s_mul(hi, lo);
 
     hi + lo
 }
@@ -625,8 +625,8 @@ fn exp_1(xh: f64, xl: f64) -> (f64, f64) {
     const LOG2L: f64 = hf64!("0x1.abc9e3b39803fp-68");
 
     let k = (xh * INVLOG2).roundeven();
-    let (kh, kl) = s_mul(k, LOG2H, LOG2L);
-    let (yh, yl) = fast_two_sum(xh - kh, xl);
+    let (kh, kl) = k.s_mul(LOG2H, LOG2L);
+    let (yh, yl) = (xh - kh).fast_two_sum(xl);
     let yl = yl - kl;
 
     // Note: k is an integer, this is just a conversion.
@@ -637,9 +637,9 @@ fn exp_1(xh: f64, xl: f64) -> (f64, f64) {
 
     let (t1h, t1l) = T1[i2];
     let (t2h, t2l) = T2[i1];
-    let (hi, lo) = d_mul(t2h, t2l, t1h, t1l);
+    let (hi, lo) = t2h.d_mul(t2l, t1h, t1l);
     let (qh, ql) = q_1(yh, yl);
-    let (mut hi, mut lo) = d_mul(hi, lo, qh, ql);
+    let (mut hi, mut lo) = hi.d_mul(lo, qh, ql);
 
     // Scale by 2^k. Warning: for x near 1024, we can have k=2^22, thus
     // m = 2047, which encodes Inf
@@ -663,7 +663,7 @@ fn exp_2(x: f64) -> (f64, f64) {
     let yh = (-k).fma(hf64!("0x1p-12"), x); // exact, |yh| <= 2^-13
     // now x = k + yh, thus 2^x = 2^k * 2^yh, and we multiply yh by log(2)
     // to use the accurate path of exp()
-    let (yh, yl) = s_mul(yh, LN2H, LN2L);
+    let (yh, yl) = yh.s_mul(LN2H, LN2L);
 
     // Note: k is an integer, this is just a conversion.
     let k = i64::cast_from(k);
@@ -673,9 +673,9 @@ fn exp_2(x: f64) -> (f64, f64) {
 
     let (t1h, t1l) = T1[i2];
     let (t2h, t2l) = T2[i1];
-    let (hi, lo) = d_mul(t2h, t2l, t1h, t1l);
+    let (hi, lo) = t2h.d_mul(t2l, t1h, t1l);
     let (qh, ql) = q_2(yh, yl);
-    let (mut hi, mut lo) = d_mul(hi, lo, qh, ql);
+    let (mut hi, mut lo) = hi.d_mul(lo, qh, ql);
 
     // Scale by 2^k. Warning: for x near 1024, we can have k=2^22, thus
     // m = 2047, which encodes Inf
@@ -709,9 +709,9 @@ fn q_1(zh: f64, zl: f64) -> (f64, f64) {
     let z = zh + zl;
     let q = Q_1[4].fma(zh, Q_1[3]);
     let q = q.fma(z, Q_1[2]);
-    let (hi, lo) = fast_two_sum(Q_1[1], q * z);
-    let (hi, lo) = d_mul(zh, zl, hi, lo);
-    fast_sum(Q_1[0], hi, lo)
+    let (hi, lo) = Q_1[1].fast_two_sum(q * z);
+    let (hi, lo) = zh.d_mul(zl, hi, lo);
+    Q_1[0].fast_sum(hi, lo)
 }
 
 // FIXME(expm1): use this directly from `expm1` once ported from CORE-MATH.
@@ -751,64 +751,19 @@ fn q_2(zh: f64, zl: f64) -> (f64, f64) {
     let q = q.fma(z, Q_2[5]);
 
     // multiply q by z and add Q_2[3] + Q_2[4]
-    let (hi, lo) = a_mul(q, z);
-    let (hi, t) = fast_two_sum(Q_2[3], hi);
+    let (hi, lo) = q.a_mul(z);
+    let (hi, t) = Q_2[3].fast_two_sum(hi);
     let lo = lo + (t + Q_2[4]);
 
     // multiply hi+lo by zh+zl and add Q_2[2]
-    let (hi, lo) = d_mul(hi, lo, zh, zl);
-    let (hi, lo) = fast_sum(Q_2[2], hi, lo);
+    let (hi, lo) = hi.d_mul(lo, zh, zl);
+    let (hi, lo) = Q_2[2].fast_sum(hi, lo);
     // multiply hi+lo by zh+zl and add Q_2[1]
-    let (hi, lo) = d_mul(hi, lo, zh, zl);
-    let (hi, lo) = fast_sum(Q_2[1], hi, lo);
+    let (hi, lo) = hi.d_mul(lo, zh, zl);
+    let (hi, lo) = Q_2[1].fast_sum(hi, lo);
     // multiply hi+lo by zh+zl and add Q_2[0]
-    let (hi, lo) = d_mul(hi, lo, zh, zl);
-    fast_sum(Q_2[0], hi, lo)
-}
-
-/// Add `a + b`, assuming `|a| >= |b|`
-#[inline]
-fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
-    let hi = a + b;
-    let e = hi - a; // exact
-    let lo = b - e; // exact
-    (hi, lo)
-}
-
-/// Add `a + (bh + bl)`, assuming `|a| >= |bh|`
-#[inline]
-fn fast_sum(a: f64, bh: f64, bl: f64) -> (f64, f64) {
-    let (hi, lo) = fast_two_sum(a, bh);
-    // |(a+bh)-(hi+lo)| <= 2^-105 |hi| and |lo| < ulp(hi)
-    let lo = lo + bl;
-    // |(a+bh+bl)-(hi+lo)| <= 2^-105 |hi| + ulp(lo),
-    // where |lo| <= ulp(hi) + |bl|.
-    (hi, lo)
-}
-
-/// Returns `(ah + al) * (bh + bl) - (al * bl)`
-#[inline]
-fn d_mul(ah: f64, al: f64, bh: f64, bl: f64) -> (f64, f64) {
-    let (hi, lo) = a_mul(ah, bh);
-    let lo = ah.fma(bl, lo);
-    let lo = al.fma(bh, lo);
-    (hi, lo)
-}
-
-/// Multiply a double with a double double : `a * (bh + bl)`
-#[inline]
-fn s_mul(a: f64, bh: f64, bl: f64) -> (f64, f64) {
-    let (hi, lo) = a_mul(a, bh); // exact
-    let lo = a.fma(bl, lo);
-    (hi, lo)
-}
-
-/// Multiply exactly `a` and `b`, such that `hi + lo = a * b`.
-#[inline]
-fn a_mul(a: f64, b: f64) -> (f64, f64) {
-    let hi = a * b;
-    let lo = a.fma(b, -hi);
-    (hi, lo)
+    let (hi, lo) = hi.d_mul(lo, zh, zl);
+    Q_2[0].fast_sum(hi, lo)
 }
 
 /// Return the rounded sum `hi + lo` for `x` from a table sorted by input value.
