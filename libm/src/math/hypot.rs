@@ -113,7 +113,7 @@ fn cr_hypot(mut x: f64, mut y: f64) -> f64 {
     let rsqrt: f64 = th * ir2;
     let dz: f64 = dr2 - th.fma(th, -r2);
     let mut tl: f64 = rsqrt * dz;
-    th = fasttwosum(th, tl, &mut tl);
+    (th, tl) = th.fast_two_sum(tl);
     let mut thd: u64 = th.to_bits();
     let tld = tl.abs().to_bits();
     ex = thd;
@@ -132,13 +132,6 @@ fn cr_hypot(mut x: f64, mut y: f64) -> f64 {
     }
 
     f64::from_bits(thd)
-}
-
-fn fasttwosum(x: f64, y: f64, e: &mut f64) -> f64 {
-    let s: f64 = x + y;
-    let z: f64 = s - x;
-    *e = y - z;
-    s
 }
 
 fn as_hypot_overflow() -> f64 {
