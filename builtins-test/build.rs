@@ -82,8 +82,10 @@ fn main() {
     }
 
     if cfg.target_arch == "x86" {
-        // 32-bit x86 does not have `__fixunstfti`/`__fixtfti` but does have everything else
+        // 32-bit x86 does not have `__fixunstfti`/`__fixtfti`
         to_set.insert(SetCfg::NoSysF128IntConvert);
+        // Also no `__floattihf` or `__floatuntihf`
+        to_set.insert(SetCfg::NoSysF16IntConvert);
         // FIXME: 32-bit x86 has a bug in `f128 -> f16` system libraries
         to_set.insert(SetCfg::NoSysF16F128Convert);
     }
