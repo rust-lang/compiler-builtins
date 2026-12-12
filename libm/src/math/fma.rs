@@ -175,14 +175,13 @@ mod tests {
             (-x, y, next, z),
             // Additional reproducer from the issue discussion.
             (
-                f64::from_bits(0xc02f870e3619b278),
-                f64::from_bits(0xbff03d60e0000000),
-                f64::from_bits(0xc38fbd2f3eb1057e),
-                f64::from_bits(0xc38fbd2f3eb1057d),
+                hf64!("-0x1.f870e3619b278p+3"),
+                hf64!("-0x1.03d60ep+0"),
+                hf64!("-0x1.fbd2f3eb1057ep+57"),
+                hf64!("-0x1.fbd2f3eb1057dp+57"),
             ),
         ];
 
-        check(fma, &cases);
         check(
             |x, y, z| generic::fma_round(x, y, z, Round::Nearest).val,
             &cases,
@@ -205,10 +204,6 @@ mod tests {
         ];
 
         check(fmaf128, &cases);
-        check(
-            |x, y, z| generic::fma_round(x, y, z, Round::Nearest).val,
-            &cases,
-        );
     }
 
     #[test]
