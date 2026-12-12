@@ -960,6 +960,7 @@ const ALL_OPERATIONS_NESTED: &[NestedOp] = &[
             "log10",
             "log1p",
             "log2",
+            "log2p1",
             "rint",
             "round",
             "roundeven",
