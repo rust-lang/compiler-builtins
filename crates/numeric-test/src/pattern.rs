@@ -1,5 +1,7 @@
 //! Pattern generation algorithms.
 
+use std::ops::RangeInclusive;
+
 use libm::support::{Float, Int, MinInt};
 
 /// Iterate all the bitwise subsets of the given mask.
@@ -183,9 +185,8 @@ fn high_mask_bits<I: Int>(count: u32, mask: I) -> I {
 /// ```
 /// use numeric_test::pattern::gen_pattern_exhaustive_floats;
 ///
-/// let floats = gen_pattern_exhaustive_floats::<f32>(2, 0).0
-///     .map(f32::to_bits)
-///     .collect::<Vec<_>>();
+/// let (it, count)= gen_pattern_exhaustive_floats::<f32>(2, 0);
+/// let floats = it.map(f32::to_bits).collect::<Vec<_>>();
 /// assert_eq!(
 ///     floats,
 ///     [
@@ -195,11 +196,11 @@ fn high_mask_bits<I: Int>(count: u32, mask: I) -> I {
 ///         0b1_00000000_00000000000000000000001,
 ///     ],
 /// );
+/// assert_eq!(count, 4);
 ///
 /// let filler = 0b0_00000111_00000011110000000000000;
-/// let floats = gen_pattern_exhaustive_floats::<f32>(2, filler).0
-///     .map(f32::to_bits)
-///     .collect::<Vec<_>>();
+/// let (it, count)= gen_pattern_exhaustive_floats::<f32>(2, filler);
+/// let floats = it.map(f32::to_bits).collect::<Vec<_>>();
 /// assert_eq!(
 ///     floats,
 ///     [
@@ -209,6 +210,7 @@ fn high_mask_bits<I: Int>(count: u32, mask: I) -> I {
 ///         0b1_00000111_00000011110000000000001,
 ///     ],
 /// );
+/// assert_eq!(count, 4);
 /// ```
 pub fn gen_pattern_exhaustive_floats<F>(
     bits_to_vary: u32,
@@ -232,7 +234,8 @@ where
 /// ```
 /// use numeric_test::pattern::gen_pattern_exhaustive_ints;
 ///
-/// let ints = gen_pattern_exhaustive_ints::<u8>(2, 0).0.collect::<Vec<_>>();
+/// let (it, count) = gen_pattern_exhaustive_ints::<u8>(2, 0);
+/// let ints = it.collect::<Vec<_>>();
 /// assert_eq!(
 ///     ints,
 ///     [
@@ -242,9 +245,11 @@ where
 ///         0b0000_0011,
 ///     ],
 /// );
+/// assert_eq!(count, 4);
 ///
 /// let filler = 0b0011_1011;
-/// let ints = gen_pattern_exhaustive_ints::<u8>(2, filler).0.collect::<Vec<_>>();
+/// let (it, count) = gen_pattern_exhaustive_ints::<u8>(2, filler);
+/// let ints = it.collect::<Vec<_>>();
 /// assert_eq!(
 ///     ints,
 ///     [
@@ -254,6 +259,7 @@ where
 ///         0b0011_1000,
 ///     ],
 /// );
+/// assert_eq!(count, 4);
 /// ```
 pub fn gen_pattern_exhaustive_ints<I>(
     bits_to_vary: u32,
@@ -265,6 +271,69 @@ where
     let varying = most_wanted_int_bitmask::<I>(bits_to_vary);
     let (patterns, count) = iter_bitmask(varying);
     (patterns.map(move |v| v ^ filler), count)
+}
+
+/// Returns an iterator of every possible value of type `F` and the total number of iterations.
+/// Includes NaNs.
+///
+/// # Panics
+///
+/// Panics if count exceeds `u64::MAX`.
+///
+/// ```
+/// use numeric_test::f8;
+/// use numeric_test::pattern::gen_exhaustive_floats;
+///
+/// let (it, count) = gen_exhaustive_floats::<f8>();
+/// let floats = it.map(f8::to_bits).collect::<Vec<_>>();
+///
+/// assert_eq!(floats, (0u8..=u8::MAX).collect::<Vec<_>>());
+/// assert_eq!(count, 256);
+/// ```
+pub fn gen_exhaustive_floats<F: Float>() -> (impl Iterator<Item = F> + Clone, u64)
+where
+    RangeInclusive<F::Int>: Iterator<Item = F::Int>,
+{
+    let (iter, count) = gen_exhaustive_ints::<F::Int>();
+    let iter = iter.map(|bits| F::from_bits(bits));
+    (iter, count)
+}
+
+/// Returns an iterator of every integer. Same as `I::MIN..=I::MAX`, but also computes the
+/// total item count.
+///
+/// # Panics
+///
+/// Panics if count exceeds `u64::MAX`.
+///
+/// ```
+/// use numeric_test::f8;
+/// use numeric_test::pattern::gen_exhaustive_ints;
+///
+/// let (it, count) = gen_exhaustive_ints::<u8>();
+/// let ints = it.collect::<Vec<_>>();
+/// assert_eq!(ints, (0u8..=u8::MAX).collect::<Vec<_>>());
+/// assert_eq!(count, 256);
+///
+/// let (it, count) = gen_exhaustive_ints::<i8>();
+/// let ints = it.collect::<Vec<_>>();
+/// assert_eq!(ints, (i8::MIN..=i8::MAX).collect::<Vec<_>>());
+/// assert_eq!(count, 256);
+/// ```
+pub fn gen_exhaustive_ints<I: Int>() -> (impl Iterator<Item = I> + Clone, u64)
+where
+    RangeInclusive<I>: Iterator<Item = I>,
+{
+    let mut count: Option<u64> = I::MAX.try_into().ok();
+    // Without using `I::Unsigned` (to avoid extra trait bounds), do 2*MAX+1
+    if I::SIGNED {
+        count = count
+            .and_then(|c| c.checked_mul(2))
+            .and_then(|c| c.checked_add(1));
+    }
+    count = count.and_then(|c| c.checked_add(1));
+    let count = count.expect("tried exhaustive with > u64::MAX items");
+    (I::MIN..=I::MAX, count)
 }
 
 #[cfg(test)]
@@ -634,5 +703,14 @@ mod test {
         assert_eq!(parallel_bit_extract(0b11110100u8, 0b00001111), 0b00000100);
         assert_eq!(parallel_bit_extract(0b10110000u8, 0b10010011), 0b00001100);
         assert_eq!(parallel_bit_extract(0b11111111u8, 0b11111111), 0b11111111);
+    }
+
+    #[test]
+    fn test_exhaustive_floats() {
+        let expected = (0u8..=u8::MAX).collect::<Vec<_>>();
+        let (iter, count) = gen_exhaustive_floats::<f8>();
+        let actual = iter.map(f8::to_bits).collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+        assert_eq!(count, 256);
     }
 }

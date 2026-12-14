@@ -2,6 +2,7 @@ use std::fmt;
 use std::ops::RangeInclusive;
 
 use libm::support::{Float, Int, MinInt};
+use numeric_test::pattern::gen_exhaustive_floats;
 
 use crate::domain::get_domain;
 use crate::generate::{product2, product3};
@@ -83,17 +84,6 @@ where
         .and_then(|max| max.checked_add(1))
 }
 
-/// Returns an iterator of every possible value of type `F`.
-fn exhaustive_float<F: Float>() -> (impl Iterator<Item = F> + Clone, u64)
-where
-    u64: TryFrom<F::Int>,
-    RangeInclusive<F::Int>: Iterator<Item = F::Int>,
-{
-    let count = total_value_count::<F>().expect("tried exhaustive with > u64::MAX items");
-    let iter = (F::Int::MIN..=F::Int::MAX).map(|bits| F::from_bits(bits));
-    (iter, count)
-}
-
 macro_rules! impl_spaced_input {
     ($fty:ty) => {
         impl<Op> SpacedInput<Op> for ($fty,)
@@ -107,7 +97,7 @@ macro_rules! impl_spaced_input {
                 if let Some(exhaustive_steps0) = total_value_count::<Arg0<Op>>()
                     && exhaustive_steps0 <= max_steps0
                 {
-                    let (iter0, steps0) = exhaustive_float();
+                    let (iter0, steps0) = gen_exhaustive_floats();
                     let iter0 = iter0.map(|v| (v,));
 
                     return (EitherIter::A(iter0), steps0);
@@ -134,8 +124,8 @@ macro_rules! impl_spaced_input {
                     && let Some(exhaustive_steps1) = total_value_count::<Arg1<Op>>()
                     && exhaustive_steps1 <= max_steps1
                 {
-                    let (iter0, steps0) = exhaustive_float();
-                    let (iter1, steps1) = exhaustive_float();
+                    let (iter0, steps0) = gen_exhaustive_floats();
+                    let (iter1, steps1) = gen_exhaustive_floats();
 
                     let iter = product2(iter0, iter1);
                     let count = steps0.strict_mul(steps1);
@@ -172,9 +162,9 @@ macro_rules! impl_spaced_input {
                     && let Some(exhaustive_steps2) = total_value_count::<Arg2<Op>>()
                     && exhaustive_steps2 <= max_steps2
                 {
-                    let (iter0, steps0) = exhaustive_float();
-                    let (iter1, steps1) = exhaustive_float();
-                    let (iter2, steps2) = exhaustive_float();
+                    let (iter0, steps0) = gen_exhaustive_floats();
+                    let (iter1, steps1) = gen_exhaustive_floats();
+                    let (iter2, steps2) = gen_exhaustive_floats();
 
                     let iter = product3(iter0, iter1, iter2);
                     let count = steps0.strict_mul(steps1).strict_mul(steps2);
@@ -209,7 +199,7 @@ macro_rules! impl_spaced_input {
                     && exhaustive_steps1 <= max_steps1
                 {
                     let (iter0, steps0) = linear_ints(range0, max_steps0);
-                    let (iter1, steps1) = exhaustive_float();
+                    let (iter1, steps1) = gen_exhaustive_floats();
 
                     let iter = product2(iter0, iter1);
                     let count = steps0.strict_mul(steps1);
@@ -239,7 +229,7 @@ macro_rules! impl_spaced_input {
                 if let Some(exhaustive_steps0) = total_value_count::<Arg0<Op>>()
                     && exhaustive_steps0 <= max_steps0
                 {
-                    let (iter0, steps0) = exhaustive_float();
+                    let (iter0, steps0) = gen_exhaustive_floats();
                     let (iter1, steps1) = linear_ints(range1, max_steps1);
 
                     let iter = product2(iter0, iter1);
