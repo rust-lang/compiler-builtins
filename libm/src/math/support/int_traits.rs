@@ -36,6 +36,7 @@ pub trait MinInt:
 pub type OtherSign<I> = <I as MinInt>::OtherSign;
 
 /// Trait for some basic operations on integers
+// FIXME(msrv): Add `Error: fmt::Debug` to `TryInto`s once we have 1.79.
 #[allow(dead_code)]
 pub trait Int:
     MinInt
@@ -68,6 +69,8 @@ pub trait Int:
     + ops::BitAnd<Output = Self>
     + cmp::Ord
     + From<bool>
+    + TryInto<u64>
+    + TryInto<usize>
     + CastFrom<i32>
     + CastFrom<u16>
     + CastFrom<u32>

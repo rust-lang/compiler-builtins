@@ -23,13 +23,72 @@ where
         "to optimize the implementation, varying every bit is not supported"
     );
     let fixed = !mask;
-    let mut counter = fixed - I::ONE;
+    let counter = fixed - I::ONE;
+    BitwiseSubsetIter { fixed, counter }
+}
 
-    // `(counter + 1) & !fixed` is initially 0, and increases after each item returned
-    std::iter::from_fn(move || {
-        counter = counter.checked_add(I::ONE)? | fixed;
-        Some(counter ^ fixed)
-    })
+#[derive(Clone, Debug)]
+struct BitwiseSubsetIter<I> {
+    fixed: I,
+    counter: I,
+}
+
+impl<I: Int<Unsigned = I>> Iterator for BitwiseSubsetIter<I> {
+    type Item = I;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        // `(counter + 1) & !fixed` is initially 0, and increases after each item returned
+        self.counter = self.counter.checked_add(I::ONE)? | self.fixed;
+        Some(self.counter ^ self.fixed)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let mask = !self.fixed;
+        let Some(next) = self.clone().next() else {
+            return (0, Some(0));
+        };
+        // Null masks return a single value
+        if mask == I::ZERO {
+            return (1, Some(1));
+        }
+
+        // Basically delete bits that are zeros in the mask from both the mask and `next`,
+        // squishing the result into the rightmost bits. Not a super fast operation but this is
+        // mostly for precomputation.
+        let packed_mask = I::MAX >> (I::BITS - mask.count_ones());
+        let packed_next = parallel_bit_extract(next, mask);
+        let diff = packed_mask - packed_next;
+
+        // Convert to usize and add one, because we're looking at the next item rather
+        // than current.
+        let diffz: Option<usize> = diff.try_into().ok();
+        let v = diffz.and_then(|v| v.checked_add(1));
+
+        match v {
+            Some(remaining) => (remaining, Some(remaining)),
+            None => (usize::MAX, None),
+        }
+    }
+}
+
+/// Compute a result such that the nth bit of the result correlates to `src[m] & mask[m]`, where
+/// `m` is the index of the `n`th _set_ bit of the mask. PEXT on x86.
+fn parallel_bit_extract<I: Int>(src: I, mask: I) -> I {
+    let mut r = I::ZERO;
+    let mut bit = I::ONE;
+    let mut cbit = I::ONE;
+    for _ in 0..I::BITS {
+        if mask & bit != I::ZERO {
+            if src & bit != I::ZERO {
+                r += cbit;
+            }
+
+            cbit <<= 1;
+        }
+        bit <<= 1;
+    }
+
+    r
 }
 
 /// Create a bitmask with `count` ones. The ones are filled in this order:
@@ -37,7 +96,7 @@ where
 /// 1. Sign bit
 /// 2. Significand low bits
 /// 3. Significand high bits, exponent low bits, exponent high bits (increment together)
-fn most_wanted_bitmask<F: Float>(count: u32) -> F::Int {
+fn most_wanted_float_bitmask<F: Float>(count: u32) -> F::Int {
     if count == 0 {
         return F::Int::ZERO;
     }
@@ -102,7 +161,7 @@ where
     F: Float,
     F::Int: Int<Unsigned = F::Int>,
 {
-    let varying = most_wanted_bitmask::<F>(bits_to_vary);
+    let varying = most_wanted_float_bitmask::<F>(bits_to_vary);
     let patterns = bitwise_subsets(varying);
 
     fillers
@@ -135,12 +194,60 @@ mod test {
         // with a small integer type, we can easily verify that behaviour matches for all arguments
         for mask in 0..u8::MAX {
             let expect = (0..=u8::MAX).filter(|x| x & !mask == 0);
-            assert!(bitwise_subsets(mask).eq(expect));
+            let total = expect.clone().count();
+            assert!(bitwise_subsets(mask).eq(expect.clone()));
+
+            // Repeat and check size hints
+            let mut with_hints = Vec::new();
+            let mut iter = bitwise_subsets(mask);
+
+            while let Some(item) = iter.next() {
+                with_hints.push((item, iter.size_hint()));
+            }
+
+            let expected_hints = expect
+                .enumerate()
+                .map(|(i, v)| {
+                    let remaining = total - i - 1;
+                    (v, (remaining, Some(remaining)))
+                })
+                .collect::<Vec<_>>();
+
+            assert_eq!(with_hints, expected_hints);
+            assert_eq!(iter.size_hint(), (0, Some(0)));
         }
     }
 
     #[test]
-    fn most_wanted() {
+    fn size_hint() {
+        for mask in 0..u8::MAX {
+            let iter = bitwise_subsets(mask);
+            assert_eq!(iter.size_hint().0, iter.clone().count());
+        }
+
+        for n in 0..128 {
+            let mask = 1u128 << n;
+            let iter = bitwise_subsets(mask);
+            assert_eq!(iter.size_hint().0, 2);
+        }
+
+        let iter = bitwise_subsets(usize::MAX >> 1);
+        let expected = (usize::MAX >> 1) + 1;
+        assert_eq!(iter.size_hint(), (expected, Some(expected)));
+
+        let iter = bitwise_subsets(usize::MAX - 1);
+        let expected = (usize::MAX >> 1) + 1;
+        assert_eq!(iter.size_hint(), (expected, Some(expected)));
+
+        let iter = bitwise_subsets(usize::MAX as u128);
+        assert_eq!(iter.size_hint(), (usize::MAX, None));
+
+        let iter = bitwise_subsets((1u128 << (usize::BITS + 1)) - 1);
+        assert_eq!(iter.size_hint(), (usize::MAX, None));
+    }
+
+    #[test]
+    fn most_wanted_float() {
         let expected8 = [
             0b0_0000_000,
             //
@@ -198,12 +305,12 @@ mod test {
             0b1_11111111_11111111111111111111111,
         ];
         for k in 0..=8 {
-            let mask = most_wanted_bitmask::<f8>(k);
+            let mask = most_wanted_float_bitmask::<f8>(k);
             assert_eq!(mask, expected8[k as usize], "{k}");
             assert_eq!(mask.count_ones(), k);
         }
         for k in 0..=32 {
-            let mask = most_wanted_bitmask::<f32>(k);
+            let mask = most_wanted_float_bitmask::<f32>(k);
             assert_eq!(mask, expected32[k as usize], "{k}");
             assert_eq!(mask.count_ones(), k);
         }
@@ -367,5 +474,26 @@ mod test {
         for bits in v {
             assert!(bits & 0xc018_0000_0000_0001 == bits);
         }
+    }
+
+    #[test]
+    fn test_parallel_bit_extract() {
+        for mask in 0u8..=u8::MAX {
+            for src in 0u8..=u8::MAX {
+                let r = parallel_bit_extract(src, mask);
+                let masked = mask & src;
+                assert_eq!(
+                    r.count_ones(),
+                    masked.count_ones(),
+                    "m={mask:#010b} s={src:#010b} sm={masked:#010b} r={r:#010b}"
+                );
+                assert!(r.bit_width() <= mask.count_ones());
+            }
+        }
+        assert_eq!(parallel_bit_extract(0b00000000u8, 0b00000000), 0b00000000);
+        assert_eq!(parallel_bit_extract(0b01010101u8, 0b01010101), 0b00001111);
+        assert_eq!(parallel_bit_extract(0b11110100u8, 0b00001111), 0b00000100);
+        assert_eq!(parallel_bit_extract(0b10110000u8, 0b10010011), 0b00001100);
+        assert_eq!(parallel_bit_extract(0b11111111u8, 0b11111111), 0b11111111);
     }
 }
