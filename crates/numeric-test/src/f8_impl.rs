@@ -19,6 +19,16 @@ use libm::support::Float;
 #[allow(non_camel_case_types)]
 pub struct f8(u8);
 
+impl f8 {
+    pub fn to_bits(self) -> u8 {
+        self.0
+    }
+
+    pub fn from_bits(bits: u8) -> Self {
+        Self(bits)
+    }
+}
+
 impl Float for f8 {
     type Int = u8;
     type SignedInt = i8;
@@ -56,7 +66,7 @@ impl Float for f8 {
     const SIG_TOP_BIT: Self::Int = Self::IMPLICIT_BIT >> 1;
 
     fn to_bits(self) -> Self::Int {
-        self.0
+        self.to_bits()
     }
 
     fn to_bits_signed(self) -> Self::SignedInt {
@@ -84,7 +94,7 @@ impl Float for f8 {
     }
 
     fn from_bits(a: Self::Int) -> Self {
-        Self(a)
+        Self::from_bits(a)
     }
 
     fn abs(self) -> Self {
