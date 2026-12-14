@@ -44,15 +44,13 @@ pub trait TupleCall<Func>: fmt::Debug {
     }
 }
 
-/// Helper to allow extracting types from a tuple.
+/// Helper to allow extracting types from a tuple. `!` is used for internal types if the tuple
+/// doesn't need all the members.
 pub trait Tuple {
     type T0;
     type T1;
     type T2;
 }
-
-/// If a tuple contains fewer types than provided in `Tuple`, they use this struct.
-pub enum Unused {}
 
 /// A trait to implement on any output type so we can verify it in a generic way.
 pub trait CheckOutput<Input>: Sized {
@@ -66,14 +64,14 @@ pub trait CheckOutput<Input>: Sized {
 
 impl<T0> Tuple for (T0,) {
     type T0 = T0;
-    type T1 = Unused;
-    type T2 = Unused;
+    type T1 = !;
+    type T2 = !;
 }
 
 impl<T0, T1> Tuple for (T0, T1) {
     type T0 = T0;
     type T1 = T1;
-    type T2 = Unused;
+    type T2 = !;
 }
 
 impl<T0, T1, T2> Tuple for (T0, T1, T2) {
