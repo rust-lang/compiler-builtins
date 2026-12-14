@@ -38,7 +38,7 @@ where
     let (iter, steps) = logspace(start, end, max_steps);
 
     // `steps` will be <= the original `max_steps`, which is a `u64`.
-    (iter, steps.try_into().unwrap())
+    (iter, u64::try_from(steps).unwrap())
 }
 
 /// Represents the iterator in either `Left` or `Right`.
