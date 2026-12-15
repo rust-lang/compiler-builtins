@@ -624,6 +624,33 @@ fn run() {
     bb(umoddi3(bb(2), bb(3)));
     bb(umodti3(bb(2), bb(2)));
 
+    #[cfg(all(
+        target_arch = "hexagon",
+        target_feature = "hvxv79",
+        target_feature = "hvx-ieee-fp",
+        target_feature = "hvx-qfloat",
+    ))]
+    {
+        unsafe extern "C" {
+            fn __qf_convert_hf_to_b_rne();
+            fn __qf_convert_hf_to_h_rne();
+            fn __qf_convert_hf_to_ub_rne();
+            fn __qf_convert_hf_to_uh_rne();
+            fn __qf_fast_convert_hf_to_b_rne();
+            fn __qf_fast_convert_hf_to_h_rne();
+            fn __qf_fast_convert_hf_to_ub_rne();
+            fn __qf_fast_convert_hf_to_uh_rne();
+        }
+        bb(__qf_convert_hf_to_b_rne as usize);
+        bb(__qf_convert_hf_to_h_rne as usize);
+        bb(__qf_convert_hf_to_ub_rne as usize);
+        bb(__qf_convert_hf_to_uh_rne as usize);
+        bb(__qf_fast_convert_hf_to_b_rne as usize);
+        bb(__qf_fast_convert_hf_to_h_rne as usize);
+        bb(__qf_fast_convert_hf_to_ub_rne as usize);
+        bb(__qf_fast_convert_hf_to_uh_rne as usize);
+    }
+
     something_with_a_dtor(&|| assert_eq!(bb(1), 1));
 
     // FIXME(#802): This should be re-enabled once a workaround is found.
