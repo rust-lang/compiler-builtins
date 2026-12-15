@@ -117,6 +117,7 @@ log1p
 log1pf
 log2
 log2f
+log2p1
 logf
 modf
 modff
