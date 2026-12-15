@@ -326,6 +326,12 @@ cb_op!(conv, __fixunstfti, ftoi_f128_u128, (a: f128) -> u128);
 #[cfg(any(target_arch = "powerpc", target_arch = "powerpc64"))]
 cb_op!(conv, __fixunskfti, ftoi_f128_u128, (a: f128) -> u128);
 
+#[cfg(f16_enabled)]
+cb_op!(conv, __floatsihf, itof_i32_f16, (a: i32) -> f16);
+#[cfg(f16_enabled)]
+cb_op!(conv, __floatdihf, itof_i64_f16, (a: i64) -> f16);
+#[cfg(f16_enabled)]
+cb_op!(conv, __floattihf, itof_i128_f16, (a: i128) -> f16);
 cb_op!(conv, __floatsisf, itof_i32_f32, (a: i32) -> f32);
 cb_op!(conv, __floatdisf, itof_i64_f32, (a: i64) -> f32);
 cb_op!(conv, __floattisf, itof_i128_f32, (a: i128) -> f32);
@@ -350,6 +356,12 @@ cb_op!(conv, __floattitf, itof_i128_f128, (a: i128) -> f128);
 #[cfg(f128_enabled)]
 #[cfg(any(target_arch = "powerpc", target_arch = "powerpc64"))]
 cb_op!(conv, __floattikf, itof_i128_f128, (a: i128) -> f128);
+#[cfg(f16_enabled)]
+cb_op!(conv, __floatunsihf, itof_u32_f16, (a: u32) -> f16);
+#[cfg(f16_enabled)]
+cb_op!(conv, __floatundihf, itof_u64_f16, (a: u64) -> f16);
+#[cfg(f16_enabled)]
+cb_op!(conv, __floatuntihf, itof_u128_f16, (a: u128) -> f16);
 cb_op!(conv, __floatunsisf, itof_u32_f32, (a: u32) -> f32);
 cb_op!(conv, __floatundisf, itof_u64_f32, (a: u64) -> f32);
 cb_op!(conv, __floatuntisf, itof_u128_f32, (a: u128) -> f32);
