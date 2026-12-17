@@ -8,7 +8,7 @@
 #![allow(clippy::if_same_then_else)]
 #![allow(clippy::needless_bool)]
 
-//! This `specialized_div_rem` module is originally from version 1.0.0 of the
+//! This `specialized_div_rem` module is originally from version 2.0.0 of the
 //! `specialized-div-rem` crate. Note that `for` loops with ranges are not used in this
 //! module, since unoptimized compilation may generate references to `memcpy`.
 //!
@@ -67,10 +67,14 @@ mod trifecta;
 #[macro_use]
 mod asymmetric;
 
-/// The behavior of all divisions by zero is controlled by this function. This function should be
-/// impossible to reach by Rust users, unless `compiler-builtins` public division functions or
-/// `core/std::unchecked_div/rem` are directly used without a zero check in front.
-fn zero_div_fn() -> ! {
+/// The behavior of all divisions by zero is controlled by this function. The saturating quotient
+/// (zero for `0 / 0`, MAX for positive numerators, and MIN for negative signed numerators) is
+/// passed to this and returns the quotient to use (or diverges). This function should be impossible
+/// to reach by Rust users, unless `core/std::unchecked_div/rem` is used in a way that violates its
+/// safety contract. However, the symbols can be used directly or by code from other languages
+/// compiled into the same program, and the ABI specs have specific requirements on division-by-zero
+/// behavior.
+fn zero_div_fn<T>(_quo: T) -> T {
     // Calling the intrinsic directly, to avoid the `assert_unsafe_precondition` that cannot be used
     // here because it involves non-`inline` functions
     // (https://github.com/rust-lang/compiler-builtins/issues/491).
@@ -90,9 +94,15 @@ const USE_LZ: bool = {
             // feature does not seem to work.
             cfg!(target_feature = "v5te")
         }
+    } else if cfg!(target_arch = "xtensa") {
+        //  NSAU instruction
+        cfg!(target_feature = "nsa")
     } else if cfg!(any(target_arch = "sparc", target_arch = "sparc64")) {
         // LZD or LZCNT on SPARC only exists for the VIS 3 extension and later.
-        cfg!(target_feature = "vis3")
+
+        // TODO this is an LLVM code generation feature that may be added in the future
+        //cfg!(target_feature = "vis3")
+        false
     } else if cfg!(any(target_arch = "riscv32", target_arch = "riscv64")) {
         // The 'Zbb' Basic Bit-Manipulation extension on RISC-V
         // determines if a CLZ assembly instruction exists
@@ -104,40 +114,49 @@ const USE_LZ: bool = {
         // The '32s' 32-bit standard feature on LoongArch
         // determines if a CLZ assembly instruction exists
         cfg!(target_feature = "32s")
+    } else if cfg!(any(
+        target_arch = "avr",
+        target_arch = "msp430",
+        // LLVM does not use the 68020+ `BFFFO`
+        target_arch = "m68k",
+    )) {
+        false
     } else {
-        // All other common targets Rust supports should have CLZ instructions
+        // The MIPS and eBPF cases are too weird to configure around if you
+        // look into the details
+
+        // Assume the ideal case by default.
         true
     }
 };
 
 impl_normalization_shift!(
+    #[allow(dead_code)]
     u32_normalization_shift,
     USE_LZ,
-    32,
     u32,
-    i32,
-    allow(dead_code)
 );
 impl_normalization_shift!(
+    #[allow(dead_code)]
     u64_normalization_shift,
     USE_LZ,
-    64,
     u64,
-    i64,
-    allow(dead_code)
 );
 
 /// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
-/// `checked_div` and `checked_rem` are used to avoid bringing in panic function
-/// dependencies.
+///
+/// # Safety
+///
+/// Must not be called with `div == 0`
 #[inline]
-fn u64_by_u64_div_rem(duo: u64, div: u64) -> (u64, u64) {
-    if let Some(quo) = duo.checked_div(div)
-        && let Some(rem) = duo.checked_rem(div)
-    {
-        return (quo, rem);
+unsafe fn u64_by_u64_div_rem(duo: u64, div: u64) -> (u64, u64) {
+    // avoid bringing in panic dependencies
+    unsafe {
+        (
+            core::intrinsics::unchecked_div(duo, div),
+            core::intrinsics::unchecked_rem(duo, div),
+        )
     }
-    zero_div_fn()
 }
 
 // Whether `trifecta` or `delegate` is faster for 128 bit division depends on the speed at which a
@@ -158,10 +177,9 @@ impl_trifecta!(
     u128_div_rem,
     zero_div_fn,
     u64_by_u64_div_rem,
-    32,
     u32,
     u64,
-    u128
+    u128,
 );
 
 // If the pointer width less than 64 and this isn't wasm, then the target
@@ -180,11 +198,10 @@ impl_delegate!(
     zero_div_fn,
     u64_normalization_shift,
     u64_by_u64_div_rem,
-    32,
     u32,
     u64,
     u128,
-    i128
+    i128,
 );
 
 /// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
@@ -221,24 +238,26 @@ impl_asymmetric!(
     zero_div_fn,
     u64_by_u64_div_rem,
     u128_by_u64_div_rem,
-    32,
     u32,
     u64,
-    u128
+    u128,
 );
 
 /// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
-/// `checked_div` and `checked_rem` are used to avoid bringing in panic function
-/// dependencies.
+///
+/// # Safety
+///
+/// Must not be called with `div == 0`
 #[inline]
 #[allow(dead_code)]
-fn u32_by_u32_div_rem(duo: u32, div: u32) -> (u32, u32) {
-    if let Some(quo) = duo.checked_div(div)
-        && let Some(rem) = duo.checked_rem(div)
-    {
-        return (quo, rem);
+unsafe fn u32_by_u32_div_rem(duo: u32, div: u32) -> (u32, u32) {
+    // avoid bringing in panic dependencies
+    unsafe {
+        (
+            core::intrinsics::unchecked_div(duo, div),
+            core::intrinsics::unchecked_rem(duo, div),
+        )
     }
-    zero_div_fn()
 }
 
 // When not on x86 and the pointer width is not 64, use `delegate` since the division size is larger
@@ -252,11 +271,10 @@ impl_delegate!(
     zero_div_fn,
     u32_normalization_shift,
     u32_by_u32_div_rem,
-    16,
     u16,
     u32,
     u64,
-    i64
+    i64,
 );
 
 // When not on x86 and the pointer width is 64, use `binary_long`.
@@ -264,14 +282,7 @@ impl_delegate!(
     not(all(feature = "arch", target_arch = "x86")),
     target_pointer_width = "64"
 ))]
-impl_binary_long!(
-    u64_div_rem,
-    zero_div_fn,
-    u64_normalization_shift,
-    64,
-    u64,
-    i64
-);
+impl_binary_long!(u64_div_rem, zero_div_fn, u64_normalization_shift, u64, i64,);
 
 /// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
 ///
@@ -287,13 +298,13 @@ unsafe fn u64_by_u32_div_rem(duo: u64, div: u32) -> (u32, u32) {
     let quo: u32;
     let rem: u32;
     unsafe {
-        // divides the combined registers rdx:rax (`duo` is split into two 32 bit parts to do this)
-        // by `div`. The quotient is stored in rax and the remainder in rdx.
+        // divides the combined registers edx:eax (`duo` is split into two 32 bit parts to do this)
+        // by `div`. The quotient is stored in eax and the remainder in edx.
         core::arch::asm!(
             "div {0}",
             in(reg) div,
-            inlateout("rax") duo_lo => quo,
-            inlateout("rdx") duo_hi => rem,
+            inlateout("eax") duo_lo => quo,
+            inlateout("edx") duo_hi => rem,
             options(pure, nomem, nostack),
         );
     }
@@ -307,19 +318,17 @@ impl_asymmetric!(
     zero_div_fn,
     u32_by_u32_div_rem,
     u64_by_u32_div_rem,
-    16,
     u16,
     u32,
-    u64
+    u64,
 );
 
 // 32 bits is the smallest division used by `compiler-builtins`, so we end with binary long division
 impl_binary_long!(
+    #[allow(dead_code)]
     u32_div_rem,
     zero_div_fn,
     u32_normalization_shift,
-    32,
     u32,
     i32,
-    allow(dead_code)
 );

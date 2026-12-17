@@ -5,39 +5,28 @@
 #[allow(unused_macros)]
 macro_rules! impl_trifecta {
     (
+        $(#[$attr:meta])*
         $fn:ident, // name of the unsigned division function
-        $zero_div_fn:ident, // function called when division by zero is attempted
+        $zero_div_fn:ident, // function called with saturating quotient for division by zero
         $half_division:ident, // function for division of a $uX by a $uX
-        $n_h:expr, // the number of bits in $iH or $uH
         $uH:ident, // unsigned integer with half the bit width of $uX
         $uX:ident, // unsigned integer with half the bit width of $uD
-        $uD:ident // unsigned integer type for the inputs and outputs of `$unsigned_name`
+        $uD:ident, // unsigned integer type for the inputs and outputs of `$fn`
     ) => {
         /// Computes the quotient and remainder of `duo` divided by `div` and returns them as a
         /// tuple.
+        $(#[$attr])*
         pub fn $fn(duo: $uD, div: $uD) -> ($uD, $uD) {
             // This is called the trifecta algorithm because it uses three main algorithms: short
             // division for small divisors, the two possibility algorithm for large divisors, and an
             // undersubtracting long division algorithm for intermediate cases.
 
-            // This replicates `carrying_mul` (rust-lang rfc #2417). LLVM correctly optimizes this
-            // to use a widening multiply to 128 bits on the relevant architectures.
-            fn carrying_mul(lhs: $uX, rhs: $uX) -> ($uX, $uX) {
-                let tmp = (lhs as $uD).wrapping_mul(rhs as $uD);
-                (tmp as $uX, (tmp >> ($n_h * 2)) as $uX)
-            }
-            fn carrying_mul_add(lhs: $uX, mul: $uX, add: $uX) -> ($uX, $uX) {
-                let tmp = (lhs as $uD)
-                    .wrapping_mul(mul as $uD)
-                    .wrapping_add(add as $uD);
-                (tmp as $uX, (tmp >> ($n_h * 2)) as $uX)
-            }
-
-            // the number of bits in a $uX
-            let n = $n_h * 2;
+            let n_h = $uH::BITS;
+            let n = n_h * 2;
 
             if div == 0 {
-                $zero_div_fn()
+                let quo = if duo == 0 { 0 } else { $uD::MAX };
+                return ($zero_div_fn(quo), duo);
             }
 
             // Trying to use a normalization shift function will cause inelegancies in the code and
@@ -70,14 +59,14 @@ macro_rules! impl_trifecta {
             if duo_lz >= n {
                 // `duo < 2^n` so it will fit in a $uX. `div` will also fit in a $uX (because of the
                 // `div_lz <= duo_lz` branch) so no numerical error.
-                let (quo, rem) = $half_division(duo as $uX, div as $uX);
+                let (quo, rem) = unsafe { $half_division(duo as $uX, div as $uX) };
                 return (quo as $uD, rem as $uD);
             }
 
             // `{2^n, 2^div_sb} <= duo < 2^n_d`
             // `1 <= div < {2^duo_sb, 2^(n_d - 1)}`
             // short division branch
-            if div_lz >= (n + $n_h) {
+            if div_lz >= (n + n_h) {
                 // `1 <= div < {2^duo_sb, 2^n_h}`
 
                 // It is barely possible to improve the performance of this by calculating the
@@ -89,16 +78,16 @@ macro_rules! impl_trifecta {
 
                 let duo_hi = (duo >> n) as $uX;
                 let div_0 = div as $uH as $uX;
-                let (quo_hi, rem_3) = $half_division(duo_hi, div_0);
+                let (quo_hi, rem_3) = unsafe { $half_division(duo_hi, div_0) };
 
-                let duo_mid = ((duo >> $n_h) as $uH as $uX) | (rem_3 << $n_h);
-                let (quo_1, rem_2) = $half_division(duo_mid, div_0);
+                let duo_mid = ((duo >> n_h) as $uH as $uX) | (rem_3 << n_h);
+                let (quo_1, rem_2) = unsafe { $half_division(duo_mid, div_0) };
 
-                let duo_lo = (duo as $uH as $uX) | (rem_2 << $n_h);
-                let (quo_0, rem_1) = $half_division(duo_lo, div_0);
+                let duo_lo = (duo as $uH as $uX) | (rem_2 << n_h);
+                let (quo_0, rem_1) = unsafe { $half_division(duo_lo, div_0) };
 
                 return (
-                    (quo_0 as $uD) | ((quo_1 as $uD) << $n_h) | ((quo_hi as $uD) << n),
+                    (quo_0 as $uD) | ((quo_1 as $uD) << n_h) | ((quo_hi as $uD) << n),
                     rem_1 as $uD,
                 );
             }
@@ -109,10 +98,10 @@ macro_rules! impl_trifecta {
             // `{2^n, 2^div_sb} <= duo < 2^n_d`
             // `2^n_h <= div < {2^duo_sb, 2^(n_d - 1)}`
             // `mul` or `mul - 1` branch
-            if lz_diff < $n_h {
+            if lz_diff < n_h {
                 // Two possibility division algorithm
 
-                // The most significant bits of `duo` and `div` are within `$n_h` bits of each
+                // The most significant bits of `duo` and `div` are within `n_h` bits of each
                 // other. If we take the `n` most significant bits of `duo` and divide them by the
                 // corresponding bits in `div`, it produces a quotient value `quo`. It happens that
                 // `quo` or `quo - 1` will always be the correct quotient for the whole number. In
@@ -177,7 +166,7 @@ macro_rules! impl_trifecta {
                 // `x/y + 1 < (x + 1)/y` <=> `x/y + 1 < x/y + 1/y` <=> `1 < 1/y` <=> `y < 1`.
                 // `div_sig_n` is a nonzero integer. Thus,
                 // 10. `duo_sig_n / div_sig_n == (duo_sig_n + 1) / div_sig_n` or
-                //     `(duo_sig_n / div_sig_n) + 1 == (duo_sig_n + 1) / div_sig_n.
+                //     `(duo_sig_n / div_sig_n) + 1 == (duo_sig_n + 1) / div_sig_n`.
                 //
                 // When 1 is added to the denominator of `duo_sig_n / div_sig_n` to produce
                 // `duo_sig_n / (div_sig_n + 1)`, it is not possible that the value decreases by
@@ -187,7 +176,7 @@ macro_rules! impl_trifecta {
                 // value of `duo_sig_n` is `2^n - 1`. Substituting reveals `2^n - 1 < 2^n + 2^n_h`.
                 // Thus,
                 // 11. `duo_sig_n / div_sig_n == duo_sig_n / (div_sig_n + 1)` or
-                //     `(duo_sig_n / div_sig_n) - 1` == duo_sig_n / (div_sig_n + 1)`
+                //     `(duo_sig_n / div_sig_n) - 1 == duo_sig_n / (div_sig_n + 1)`
                 //
                 // Combining both (10) and (11), we know that
                 // `quo - 1 <= duo_sig_n / (div_sig_n + 1) <= true_quo
@@ -209,14 +198,14 @@ macro_rules! impl_trifecta {
                 let shift = n - duo_lz;
                 let duo_sig_n = (duo >> shift) as $uX;
                 let div_sig_n = (div >> shift) as $uX;
-                let quo = $half_division(duo_sig_n, div_sig_n).0;
+                let quo = unsafe { $half_division(duo_sig_n, div_sig_n).0 };
 
                 // The larger `quo` value can overflow `$uD` in the right circumstances. This is a
-                // manual `carrying_mul_add` with overflow checking.
+                // `$uX` by `$uD` multiplication with overflow checking.
                 let div_lo = div as $uX;
                 let div_hi = (div >> n) as $uX;
-                let (tmp_lo, carry) = carrying_mul(quo, div_lo);
-                let (tmp_hi, overflow) = carrying_mul_add(quo, div_hi, carry);
+                let (tmp_lo, carry) = quo.carrying_mul(div_lo, 0);
+                let (tmp_hi, overflow) = quo.carrying_mul(div_hi, carry);
                 let tmp = (tmp_lo as $uD) | ((tmp_hi as $uD) << n);
                 if (overflow != 0) || (duo < tmp) {
                     return (
@@ -308,7 +297,7 @@ macro_rules! impl_trifecta {
             let mut quo: $uD = 0;
 
             // The number of lesser significant bits not a part of `div_sig_n_h`
-            let div_extra = (n + $n_h) - div_lz;
+            let div_extra = (n + n_h) - div_lz;
 
             // The most significant `n_h` bits of div
             let div_sig_n_h = (div >> div_extra) as $uH;
@@ -329,7 +318,7 @@ macro_rules! impl_trifecta {
                 // than `n_h`, so the comparison is `<=` here.
                 if div_extra <= duo_extra {
                     // Undersubtracting long division step
-                    let quo_part = $half_division(duo_sig_n, div_sig_n_h_add1).0 as $uD;
+                    let quo_part = unsafe { $half_division(duo_sig_n, div_sig_n_h_add1).0 as $uD };
                     let extra_shl = duo_extra - div_extra;
 
                     // Addition to the quotient.
@@ -342,14 +331,14 @@ macro_rules! impl_trifecta {
                     let shift = n - duo_lz;
                     let duo_sig_n = (duo >> shift) as $uX;
                     let div_sig_n = (div >> shift) as $uX;
-                    let quo_part = $half_division(duo_sig_n, div_sig_n).0;
+                    let quo_part = unsafe { $half_division(duo_sig_n, div_sig_n).0 };
                     let div_lo = div as $uX;
                     let div_hi = (div >> n) as $uX;
 
-                    let (tmp_lo, carry) = carrying_mul(quo_part, div_lo);
+                    let (tmp_lo, carry) = quo_part.carrying_mul(div_lo, 0);
                     // The undersubtracting long division algorithm has already run once, so
                     // overflow beyond `$uD` bits is not possible here
-                    let (tmp_hi, _) = carrying_mul_add(quo_part, div_hi, carry);
+                    let (tmp_hi, _) = quo_part.carrying_mul(div_hi, carry);
                     let tmp = (tmp_lo as $uD) | ((tmp_hi as $uD) << n);
 
                     if duo < tmp {
@@ -373,11 +362,11 @@ macro_rules! impl_trifecta {
                     }
                 }
 
-                // This can only happen if `div_sd < n` (because of previous "quo = 0 or 1"
+                // This can only happen if `div_sb < n` (because of previous "quo = 0 or 1"
                 // branches), but it is not worth it to unroll further.
                 if n <= duo_lz {
                     // simple division and addition
-                    let tmp = $half_division(duo as $uX, div as $uX);
+                    let tmp = unsafe { $half_division(duo as $uX, div as $uX) };
                     return (quo + (tmp.0 as $uD), tmp.1 as $uD);
                 }
             }
