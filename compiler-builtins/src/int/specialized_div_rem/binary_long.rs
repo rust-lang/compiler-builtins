@@ -7,24 +7,22 @@
 #[allow(unused_macros)]
 macro_rules! impl_binary_long {
     (
+        $(#[$attr:meta])*
         $fn:ident, // name of the unsigned division function
-        $zero_div_fn:ident, // function called when division by zero is attempted
+        $zero_div_fn:ident, // function called with saturating quotient for division by zero
         $normalization_shift:ident, // function for finding the normalization shift
-        $n:tt, // the number of bits in a $iX or $uX
         $uX:ident, // unsigned integer type for the inputs and outputs of `$fn`
-        $iX:ident // signed integer type with same bitwidth as `$uX`
-        $(, $fun_attr:meta)* // attributes for the function
+        $iX:ident, // signed integer type with the same bit width as $uX
     ) => {
         /// Computes the quotient and remainder of `duo` divided by `div` and returns them as a
         /// tuple.
-        $(
-            #[$fun_attr]
-        )*
+        $(#[$attr])*
         pub fn $fn(duo: $uX, div: $uX) -> ($uX, $uX) {
             let mut duo = duo;
             // handle edge cases before calling `$normalization_shift`
             if div == 0 {
-                $zero_div_fn()
+                let quo = if duo == 0 { 0 } else { $uX::MAX };
+                return ($zero_div_fn(quo), duo);
             }
             if duo < div {
                 return (0, duo);
@@ -111,10 +109,10 @@ macro_rules! impl_binary_long {
             //   `shl == 0` branch. This check is strong enough to prevent set bits of `pow` and
             //   `div` from being shifted off the end. This check also only occurs on half of steps
             //   on average, since it is behind the `(sub as $iX) >= 0` branch.
-            // - `shl` is now not needed by any aspect of of the loop and thus only 3 variables are
+            // - `shl` is now not needed by any aspect of the loop and thus only 3 variables are
             //   being updated between steps
             //
-            // There are many variations of this algorithm, but this encompases the largest number
+            // There are many variations of this algorithm, but this encompasses the largest number
             // of architectures and does not rely on carry flags, add-with-carry, or SWAR
             // complications to be decently fast.
             /*
@@ -153,10 +151,11 @@ macro_rules! impl_binary_long {
 
             /*
             // Perform one binary long division step on the already normalized arguments, because
-            // the main. Note that this does a full normalization since the central loop needs
-            // `duo.leading_zeros()` to be at least 1 more than `div.leading_zeros()`. The original
-            // variation only did normalization to the nearest 4 steps, but this makes handling edge
-            // cases much harder. We do a full normalization and perform a binary long division
+            // the main loop needs the sign bit. Note that this does a full normalization since the
+            // central loop needs `duo.leading_zeros()` to be at least 1 more than
+            // `div.leading_zeros()`. The original variation only did normalization to the nearest 4
+            // steps, but this makes handling edge cases much harder. We do a full normalization and
+            // perform a binary long division
             // step. In the edge case where the msbs of `duo` and `div` are set, it clears the msb
             // of `duo`, then the edge case handler shifts `div` right and does another long
             // division step to always insure `duo.leading_zeros() + 1 >= div.leading_zeros()`.
@@ -284,7 +283,7 @@ macro_rules! impl_binary_long {
             //
             // 1 is subtracted from `div`. I will differentiate the `shl` part of `div` and the
             // quotient part of `duo` with `^`s.
-            // chars.
+            //
             //     div:0b00110000
             //               ^^^^
             //   +     0b11111111
@@ -325,7 +324,7 @@ macro_rules! impl_binary_long {
             // ________________
             //       0b00101110
             //              ^^^
-            // `duo` is now back in the `duo_shl1` state it was at in the the third step, with an
+            // `duo` is now back in the `duo_shl1` state it was at in the third step, with an
             // unset quotient bit.
             //
             // final step (`shl` was 4, so exactly 4 steps must be taken)
@@ -374,7 +373,7 @@ macro_rules! impl_binary_long {
             let mut quo: $uX = 0;
             loop {
                 let sub = duo.wrapping_sub(div);
-                let sign_mask = !((sub as $iX).wrapping_shr($n - 1) as $uX);
+                let sign_mask = !((sub as $iX).wrapping_shr($uX::BITS - 1) as $uX);
                 duo -= div & sign_mask;
                 quo |= pow & sign_mask;
                 div >>= 1;
@@ -434,14 +433,14 @@ macro_rules! impl_binary_long {
                 // shift left 1 and subtract
                 duo = duo.wrapping_shl(1).wrapping_sub(div);
                 // create mask
-                let mask = (duo as $iX).wrapping_shr($n - 1) as $uX;
+                let mask = (duo as $iX).wrapping_shr($uX::BITS - 1) as $uX;
                 // restore
                 duo = duo.wrapping_add(div & mask);
             }
             // unpack
             return ((duo & mask) | quo, duo >> shl);
 
-            // miscellanious binary long division algorithms that might be better for specific
+            // miscellaneous binary long division algorithms that might be better for specific
             // architectures
 
             // Another kind of long division uses an interesting fact that `div` and `pow` can be
