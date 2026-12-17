@@ -176,159 +176,157 @@ unsafe fn u64_by_u64_div_rem(duo: u64, div: u64) -> (u64, u64) {
     }
 }
 
-/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
-///
-/// # Safety
-///
-/// If the quotient does not fit in a `u32`, a floating point exception occurs.
-/// If `div == 0`, then a division by zero exception occurs.
-#[cfg(all(feature = "arch", target_arch = "x86"))]
-#[inline]
-unsafe fn u64_by_u32_div_rem(duo: u64, div: u32) -> (u32, u32) {
-    let duo_lo = duo as u32;
-    let duo_hi = (duo >> 32) as u32;
-    let quo: u32;
-    let rem: u32;
-    unsafe {
-        // divides the combined registers edx:eax (`duo` is split into two 32 bit parts to do this)
-        // by `div`. The quotient is stored in eax and the remainder in edx.
-        core::arch::asm!(
-            "div {0}",
-            in(reg) div,
-            inlateout("eax") duo_lo => quo,
-            inlateout("edx") duo_hi => rem,
-            options(pure, nomem, nostack),
+// u128
+core::cfg_select! {
+    // u128_divide_sparc is specially configured
+    any(target_arch = "sparc", target_arch = "sparc64") => {}
+    // use `asymmetric` instead of `trifecta` on x86_64
+    all(feature = "arch", target_arch = "x86_64") => {
+        /// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
+        ///
+        /// # Safety
+        ///
+        /// If the quotient does not fit in a `u64`, a floating point exception occurs.
+        /// If `div == 0`, then a division by zero exception occurs.
+        #[inline]
+        unsafe fn u128_by_u64_div_rem(duo: u128, div: u64) -> (u64, u64) {
+            let duo_lo = duo as u64;
+            let duo_hi = (duo >> 64) as u64;
+            let quo: u64;
+            let rem: u64;
+            unsafe {
+                // divides the combined registers rdx:rax (`duo` is split into two 64 bit parts to
+                // do this) by `div`. The quotient is stored in rax and the remainder in rdx.
+                core::arch::asm!(
+                    "div {0}",
+                    in(reg) div,
+                    inlateout("rax") duo_lo => quo,
+                    inlateout("rdx") duo_hi => rem,
+                    options(pure, nomem, nostack),
+                );
+            }
+            (quo, rem)
+        }
+
+        impl_asymmetric!(
+            u128_div_rem,
+            zero_div_fn,
+            u64_by_u64_div_rem,
+            u128_by_u64_div_rem,
+            u32,
+            u64,
+            u128,
         );
     }
-    (quo, rem)
-}
-
-/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
-///
-/// # Safety
-///
-/// If the quotient does not fit in a `u64`, a floating point exception occurs.
-/// If `div == 0`, then a division by zero exception occurs.
-#[cfg(all(feature = "arch", target_arch = "x86_64"))]
-#[inline]
-unsafe fn u128_by_u64_div_rem(duo: u128, div: u64) -> (u64, u64) {
-    let duo_lo = duo as u64;
-    let duo_hi = (duo >> 64) as u64;
-    let quo: u64;
-    let rem: u64;
-    unsafe {
-        // divides the combined registers rdx:rax (`duo` is split into two 64 bit parts to do this)
-        // by `div`. The quotient is stored in rax and the remainder in rdx.
-        core::arch::asm!(
-            "div {0}",
-            in(reg) div,
-            inlateout("rax") duo_lo => quo,
-            inlateout("rdx") duo_hi => rem,
-            options(pure, nomem, nostack),
-        );
-    }
-    (quo, rem)
-}
-
-// Whether `trifecta` or `delegate` is faster for 128 bit division depends on the speed at which a
-// microarchitecture can multiply and divide. We decide to be optimistic and assume `trifecta` is
-// faster if the target pointer width is at least 64. Note that this
-// implementation is additionally included on WebAssembly despite the typical
-// pointer width there being 32 because it's typically run on a 64-bit machine
-// that has access to faster 64-bit operations.
-#[cfg(all(
+    // Whether `trifecta` or `delegate` is faster for 128 bit division depends on the speed at which
+    // a microarchitecture can multiply and divide. We decide to be optimistic and assume `trifecta`
+    // is faster if the target pointer width is at least 64. Note that this implementation is
+    // additionally included on WebAssembly despite the typical pointer width there being 32
+    // because it's typically run on a 64-bit machine that has access to faster 64-bit operations.
     any(
         target_family = "wasm",
-        not(any(target_pointer_width = "16", target_pointer_width = "32")),
-    ),
-    not(all(feature = "arch", target_arch = "x86_64")),
-    not(any(target_arch = "sparc", target_arch = "sparc64"))
-))]
-impl_trifecta!(
-    u128_div_rem,
-    zero_div_fn,
-    u64_by_u64_div_rem,
-    u32,
-    u64,
-    u128,
-);
+        not(any(target_pointer_width = "16", target_pointer_width = "32"))
+    ) => {
+        impl_trifecta!(
+            u128_div_rem,
+            zero_div_fn,
+            u64_by_u64_div_rem,
+            u32,
+            u64,
+            u128,
+        );
+    }
+    // If the pointer width less than 64 and this isn't wasm, then the target
+    // architecture almost certainly does not have the fast 64 to 128 bit widening
+    // multiplication needed for `trifecta` to be faster.
+    _ => {
+        impl_delegate!(
+            u128_div_rem,
+            zero_div_fn,
+            u64_normalization_shift,
+            u64_by_u64_div_rem,
+            u32,
+            u64,
+            u128,
+            i128,
+        );
+    }
+}
 
-// If the pointer width less than 64 and this isn't wasm, then the target
-// architecture almost certainly does not have the fast 64 to 128 bit widening
-// multiplication needed for `trifecta` to be faster.
-#[cfg(all(
-    not(any(
-        target_family = "wasm",
-        not(any(target_pointer_width = "16", target_pointer_width = "32")),
-    )),
-    not(all(feature = "arch", target_arch = "x86_64")),
-    not(any(target_arch = "sparc", target_arch = "sparc64"))
-))]
-impl_delegate!(
-    u128_div_rem,
-    zero_div_fn,
-    u64_normalization_shift,
-    u64_by_u64_div_rem,
-    u32,
-    u64,
-    u128,
-    i128,
-);
+// u64
+core::cfg_select! {
+    // use `asymmetric` instead of `delegate` on x86
+    all(feature = "arch", target_arch = "x86") => {
+        /// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
+        ///
+        /// # Safety
+        ///
+        /// If the quotient does not fit in a `u32`, a floating point exception occurs.
+        /// If `div == 0`, then a division by zero exception occurs.
+        #[inline]
+        unsafe fn u64_by_u32_div_rem(duo: u64, div: u32) -> (u32, u32) {
+            let duo_lo = duo as u32;
+            let duo_hi = (duo >> 32) as u32;
+            let quo: u32;
+            let rem: u32;
+            unsafe {
+                // divides the combined registers edx:eax (`duo` is split into two 32 bit parts to
+                // do this) by `div`. The quotient is stored in eax and the remainder in edx.
+                core::arch::asm!(
+                    "div {0}",
+                    in(reg) div,
+                    inlateout("eax") duo_lo => quo,
+                    inlateout("edx") duo_hi => rem,
+                    options(pure, nomem, nostack),
+                );
+            }
+            (quo, rem)
+        }
 
-// use `asymmetric` instead of `trifecta` on x86_64
-#[cfg(all(feature = "arch", target_arch = "x86_64"))]
-impl_asymmetric!(
-    u128_div_rem,
-    zero_div_fn,
-    u64_by_u64_div_rem,
-    u128_by_u64_div_rem,
-    u32,
-    u64,
-    u128,
-);
+        impl_asymmetric!(
+            u64_div_rem,
+            zero_div_fn,
+            u32_by_u32_div_rem,
+            u64_by_u32_div_rem,
+            u16,
+            u32,
+            u64,
+        );
+    }
+    // if there isn't a 64 bit division instruction on a 64 bit architecture, use full binary long
+    // division
+    target_pointer_width = "64" => {
+        impl_binary_long!(u64_div_rem, zero_div_fn, u64_normalization_shift, u64, i64,);
+    }
+    // the division size is larger than the register size and `trifecta` is rarely or never faster
+    // on smaller architectures
+    _ => {
+        impl_delegate!(
+            u64_div_rem,
+            zero_div_fn,
+            u32_normalization_shift,
+            u32_by_u32_div_rem,
+            u16,
+            u32,
+            u64,
+            i64,
+        );
+    }
+}
 
-// When not on x86 and the pointer width is not 64, use `delegate` since the division size is larger
-// than register size.
-#[cfg(all(
-    not(all(feature = "arch", target_arch = "x86")),
-    not(target_pointer_width = "64")
-))]
-impl_delegate!(
-    u64_div_rem,
-    zero_div_fn,
-    u32_normalization_shift,
-    u32_by_u32_div_rem,
-    u16,
-    u32,
-    u64,
-    i64,
-);
-
-// When not on x86 and the pointer width is 64, use `binary_long`.
-#[cfg(all(
-    not(all(feature = "arch", target_arch = "x86")),
-    target_pointer_width = "64"
-))]
-impl_binary_long!(u64_div_rem, zero_div_fn, u64_normalization_shift, u64, i64,);
-
-// use `asymmetric` instead of `delegate` on x86
-#[cfg(all(feature = "arch", target_arch = "x86"))]
-impl_asymmetric!(
-    u64_div_rem,
-    zero_div_fn,
-    u32_by_u32_div_rem,
-    u64_by_u32_div_rem,
-    u16,
-    u32,
-    u64,
-);
-
-// 32 bits is the smallest division used by `compiler-builtins`, so we end with binary long division
-impl_binary_long!(
-    #[allow(dead_code)]
-    u32_div_rem,
-    zero_div_fn,
-    u32_normalization_shift,
-    u32,
-    i32,
-);
+// u32
+core::cfg_select! {
+    // When we don't have a division instruction at this size, `delegate` would only be beneficial
+    // to cycle count, but the function call overhead on restricted targets is such that it
+    // significantly harms common small inputs and instruction count
+    _ => {
+        impl_binary_long!(
+            #[allow(dead_code)]
+            u32_div_rem,
+            zero_div_fn,
+            u32_normalization_shift,
+            u32,
+            i32,
+        );
+    }
+}
