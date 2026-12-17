@@ -316,6 +316,10 @@ core::cfg_select! {
 
 // u32
 core::cfg_select! {
+    // TODO optimize m68k when https://github.com/llvm/llvm-project/issues/253834 and
+    // https://github.com/llvm/llvm-project/issues/224385 is fixed, also
+    // need normalization shift option for `impl_asymmetric` because 68010 doesn't have CLZ.
+
     // When we don't have a division instruction at this size, `delegate` would only be beneficial
     // to cycle count, but the function call overhead on restricted targets is such that it
     // significantly harms common small inputs and instruction count
