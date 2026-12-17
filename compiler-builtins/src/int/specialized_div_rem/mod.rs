@@ -149,6 +149,23 @@ impl_normalization_shift!(
 ///
 /// Must not be called with `div == 0`
 #[inline]
+#[allow(dead_code)]
+unsafe fn u32_by_u32_div_rem(duo: u32, div: u32) -> (u32, u32) {
+    // avoid bringing in panic dependencies
+    unsafe {
+        (
+            core::intrinsics::unchecked_div(duo, div),
+            core::intrinsics::unchecked_rem(duo, div),
+        )
+    }
+}
+
+/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
+///
+/// # Safety
+///
+/// Must not be called with `div == 0`
+#[inline]
 unsafe fn u64_by_u64_div_rem(duo: u64, div: u64) -> (u64, u64) {
     // avoid bringing in panic dependencies
     unsafe {
@@ -157,6 +174,60 @@ unsafe fn u64_by_u64_div_rem(duo: u64, div: u64) -> (u64, u64) {
             core::intrinsics::unchecked_rem(duo, div),
         )
     }
+}
+
+/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
+///
+/// # Safety
+///
+/// If the quotient does not fit in a `u32`, a floating point exception occurs.
+/// If `div == 0`, then a division by zero exception occurs.
+#[cfg(all(feature = "arch", target_arch = "x86"))]
+#[inline]
+unsafe fn u64_by_u32_div_rem(duo: u64, div: u32) -> (u32, u32) {
+    let duo_lo = duo as u32;
+    let duo_hi = (duo >> 32) as u32;
+    let quo: u32;
+    let rem: u32;
+    unsafe {
+        // divides the combined registers edx:eax (`duo` is split into two 32 bit parts to do this)
+        // by `div`. The quotient is stored in eax and the remainder in edx.
+        core::arch::asm!(
+            "div {0}",
+            in(reg) div,
+            inlateout("eax") duo_lo => quo,
+            inlateout("edx") duo_hi => rem,
+            options(pure, nomem, nostack),
+        );
+    }
+    (quo, rem)
+}
+
+/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
+///
+/// # Safety
+///
+/// If the quotient does not fit in a `u64`, a floating point exception occurs.
+/// If `div == 0`, then a division by zero exception occurs.
+#[cfg(all(feature = "arch", target_arch = "x86_64"))]
+#[inline]
+unsafe fn u128_by_u64_div_rem(duo: u128, div: u64) -> (u64, u64) {
+    let duo_lo = duo as u64;
+    let duo_hi = (duo >> 64) as u64;
+    let quo: u64;
+    let rem: u64;
+    unsafe {
+        // divides the combined registers rdx:rax (`duo` is split into two 64 bit parts to do this)
+        // by `div`. The quotient is stored in rax and the remainder in rdx.
+        core::arch::asm!(
+            "div {0}",
+            in(reg) div,
+            inlateout("rax") duo_lo => quo,
+            inlateout("rdx") duo_hi => rem,
+            options(pure, nomem, nostack),
+        );
+    }
+    (quo, rem)
 }
 
 // Whether `trifecta` or `delegate` is faster for 128 bit division depends on the speed at which a
@@ -204,33 +275,6 @@ impl_delegate!(
     i128,
 );
 
-/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
-///
-/// # Safety
-///
-/// If the quotient does not fit in a `u64`, a floating point exception occurs.
-/// If `div == 0`, then a division by zero exception occurs.
-#[cfg(all(feature = "arch", target_arch = "x86_64"))]
-#[inline]
-unsafe fn u128_by_u64_div_rem(duo: u128, div: u64) -> (u64, u64) {
-    let duo_lo = duo as u64;
-    let duo_hi = (duo >> 64) as u64;
-    let quo: u64;
-    let rem: u64;
-    unsafe {
-        // divides the combined registers rdx:rax (`duo` is split into two 64 bit parts to do this)
-        // by `div`. The quotient is stored in rax and the remainder in rdx.
-        core::arch::asm!(
-            "div {0}",
-            in(reg) div,
-            inlateout("rax") duo_lo => quo,
-            inlateout("rdx") duo_hi => rem,
-            options(pure, nomem, nostack),
-        );
-    }
-    (quo, rem)
-}
-
 // use `asymmetric` instead of `trifecta` on x86_64
 #[cfg(all(feature = "arch", target_arch = "x86_64"))]
 impl_asymmetric!(
@@ -242,23 +286,6 @@ impl_asymmetric!(
     u64,
     u128,
 );
-
-/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
-///
-/// # Safety
-///
-/// Must not be called with `div == 0`
-#[inline]
-#[allow(dead_code)]
-unsafe fn u32_by_u32_div_rem(duo: u32, div: u32) -> (u32, u32) {
-    // avoid bringing in panic dependencies
-    unsafe {
-        (
-            core::intrinsics::unchecked_div(duo, div),
-            core::intrinsics::unchecked_rem(duo, div),
-        )
-    }
-}
 
 // When not on x86 and the pointer width is not 64, use `delegate` since the division size is larger
 // than register size.
@@ -283,33 +310,6 @@ impl_delegate!(
     target_pointer_width = "64"
 ))]
 impl_binary_long!(u64_div_rem, zero_div_fn, u64_normalization_shift, u64, i64,);
-
-/// Divides `duo` by `div` and returns a tuple of the quotient and the remainder.
-///
-/// # Safety
-///
-/// If the quotient does not fit in a `u32`, a floating point exception occurs.
-/// If `div == 0`, then a division by zero exception occurs.
-#[cfg(all(feature = "arch", target_arch = "x86"))]
-#[inline]
-unsafe fn u64_by_u32_div_rem(duo: u64, div: u32) -> (u32, u32) {
-    let duo_lo = duo as u32;
-    let duo_hi = (duo >> 32) as u32;
-    let quo: u32;
-    let rem: u32;
-    unsafe {
-        // divides the combined registers edx:eax (`duo` is split into two 32 bit parts to do this)
-        // by `div`. The quotient is stored in eax and the remainder in edx.
-        core::arch::asm!(
-            "div {0}",
-            in(reg) div,
-            inlateout("eax") duo_lo => quo,
-            inlateout("edx") duo_hi => rem,
-            options(pure, nomem, nostack),
-        );
-    }
-    (quo, rem)
-}
 
 // use `asymmetric` instead of `delegate` on x86
 #[cfg(all(feature = "arch", target_arch = "x86"))]
