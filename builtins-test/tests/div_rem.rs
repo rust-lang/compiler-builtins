@@ -2,8 +2,14 @@
 #![allow(unused_macros, unused_features)]
 
 use builtins_test::*;
-use compiler_builtins::int::sdiv::{__divmoddi4, __divmodsi4, __divmodti4};
-use compiler_builtins::int::udiv::{__udivmoddi4, __udivmodsi4, __udivmodti4, u128_divide_sparc};
+use compiler_builtins::int::sdiv::{
+    __divdi3, __divmoddi4, __divmodsi4, __divmodti4, __divsi3, __divti3, __moddi3, __modsi3,
+    __modti3,
+};
+use compiler_builtins::int::udiv::{
+    __udivdi3, __udivmoddi4, __udivmodsi4, __udivmodti4, __udivsi3, __udivti3, __umoddi3,
+    __umodsi3, __umodti3, u128_divide_sparc,
+};
 
 // Division algorithms have by far the nastiest and largest number of edge cases, and experience shows
 // that sometimes 100_000 iterations of the random fuzzer is needed.
@@ -11,12 +17,15 @@ use compiler_builtins::int::udiv::{__udivmoddi4, __udivmodsi4, __udivmodti4, u12
 /// Creates intensive test functions for division functions of a certain size
 macro_rules! test {
     (
-        $n:expr, // the number of bits in a $iX or $uX
         $uX:ident, // unsigned integer that will be shifted
         $iX:ident, // signed version of $uX
         $test_name:ident, // name of the test function
-        $unsigned_name:ident, // unsigned division function
-        $signed_name:ident // signed division function
+        $udivmod:ident, // unsigned division function returning the quotient and remainder
+        $udiv:ident, // unsigned division function returning the quotient
+        $umod:ident, // unsigned division function returning the remainder
+        $sdivmod:ident, // signed division function returning the quotient and remainder
+        $sdiv:ident, // signed division function returning the quotient
+        $smod:ident, // signed division function returning the remainder
     ) => {
         #[test]
         fn $test_name() {
@@ -26,29 +35,42 @@ macro_rules! test {
                 }
 
                 let mut rem: $uX = 0;
-                let quo: $uX = $unsigned_name(lhs, rhs, Some(&mut rem));
-                if rhs <= rem || (lhs != rhs.wrapping_mul(quo).wrapping_add(rem)) {
+                let quo: $uX = $udivmod(lhs, rhs, Some(&mut rem));
+                // use checked arithmetic instead of a plain
+                // `lhs != rhs.wrapping_mul(quo).wrapping_add(rem)`, because it would accept
+                // quotients with high set bits that get erased
+                if rhs <= rem
+                    || (Some(lhs) != rhs.checked_mul(quo).and_then(|p| p.checked_add(rem)))
+                {
                     panic!(
-                        "unsigned division function failed with lhs:{} rhs:{} \
-                        std:({}, {}) builtins:({}, {})",
-                        lhs,
-                        rhs,
+                        "{}({lhs}, {rhs}): std:({}, {}) builtins:({quo}, {rem})",
+                        stringify!($udivmod),
                         lhs.wrapping_div(rhs),
                         lhs.wrapping_rem(rhs),
-                        quo,
-                        rem
+                    );
+                }
+                let quo1 = $udiv(lhs, rhs);
+                let rem1 = $umod(lhs, rhs);
+                if (quo1 != quo) || (rem1 != rem) {
+                    panic!(
+                        "{}({lhs}, {rhs}) and {}({lhs}, {rhs}): expected:({quo}, {rem}) \
+                        builtins:({quo1}, {rem1})",
+                        stringify!($udiv),
+                        stringify!($umod),
                     );
                 }
 
-                // test the signed division function also
+                // test the signed division functions also
                 let lhs = lhs as $iX;
                 let rhs = rhs as $iX;
                 let mut rem: $iX = 0;
-                let quo: $iX = $signed_name(lhs, rhs, &mut rem);
-                // We cannot just test that
-                // `lhs == rhs.wrapping_mul(quo).wrapping_add(rem)`, but also
-                // need to make sure the remainder isn't larger than the divisor
-                // and has the correct sign.
+                let quo: $iX = $sdivmod(lhs, rhs, &mut rem);
+                // It fortunately happens that this holds for all cases with the standard
+                // implementation of signed division. But this has the same blind spot that
+                // the unsigned case has, and we end up just inverting the standard
+                // implementation and doing the same check.
+                /*
+                assert_eq!(lhs, rhs.wrapping_mul(quo).wrapping_add(rem));
                 let incorrect_rem = if rem == 0 {
                     false
                 } else if rhs == $iX::MIN {
@@ -59,16 +81,45 @@ macro_rules! test {
                     (lhs.is_negative() != rem.is_negative())
                         || (rhs.wrapping_abs() <= rem.wrapping_abs())
                 };
-                if incorrect_rem || lhs != rhs.wrapping_mul(quo).wrapping_add(rem) {
+                */
+                let lhs_neg = lhs < 0;
+                let rhs_neg = rhs < 0;
+                // convert because of the checked ops not working with $iX::MIN
+                let mut lhs_mag = lhs as $uX;
+                let mut rhs_mag = rhs as $uX;
+                let mut quo_mag = quo as $uX;
+                let mut rem_mag = rem as $uX;
+                if lhs_neg {
+                    lhs_mag = lhs_mag.wrapping_neg();
+                    rem_mag = rem_mag.wrapping_neg();
+                }
+                if rhs_neg {
+                    rhs_mag = rhs_mag.wrapping_neg();
+                }
+                if lhs_neg != rhs_neg {
+                    quo_mag = quo_mag.wrapping_neg();
+                }
+                if rhs_mag <= rem_mag
+                    || (Some(lhs_mag)
+                        != rhs_mag
+                            .checked_mul(quo_mag)
+                            .and_then(|p| p.checked_add(rem_mag)))
+                {
                     panic!(
-                        "signed division function failed with lhs:{} rhs:{} \
-                        std:({}, {}) builtins:({}, {})",
-                        lhs,
-                        rhs,
+                        "{}({lhs}, {rhs}): std:({}, {}) builtins:({quo}, {rem})",
+                        stringify!($sdivmod),
                         lhs.wrapping_div(rhs),
                         lhs.wrapping_rem(rhs),
-                        quo,
-                        rem
+                    );
+                }
+                let quo1 = $sdiv(lhs, rhs);
+                let rem1 = $smod(lhs, rhs);
+                if (quo1 != quo) || (rem1 != rem) {
+                    panic!(
+                        "{}({lhs}, {rhs}) and {}({lhs}, {rhs}): expected:({quo}, {rem}) \
+                        builtins:({quo1}, {rem1})",
+                        stringify!($sdiv),
+                        stringify!($smod),
                     );
                 }
             });
@@ -76,9 +127,39 @@ macro_rules! test {
     };
 }
 
-test!(32, u32, i32, div_rem_si4, __udivmodsi4, __divmodsi4);
-test!(64, u64, i64, div_rem_di4, __udivmoddi4, __divmoddi4);
-test!(128, u128, i128, div_rem_ti4, __udivmodti4, __divmodti4);
+test!(
+    u32,
+    i32,
+    div_rem_si4,
+    __udivmodsi4,
+    __udivsi3,
+    __umodsi3,
+    __divmodsi4,
+    __divsi3,
+    __modsi3,
+);
+test!(
+    u64,
+    i64,
+    div_rem_di4,
+    __udivmoddi4,
+    __udivdi3,
+    __umoddi3,
+    __divmoddi4,
+    __divdi3,
+    __moddi3,
+);
+test!(
+    u128,
+    i128,
+    div_rem_ti4,
+    __udivmodti4,
+    __udivti3,
+    __umodti3,
+    __divmodti4,
+    __divti3,
+    __modti3,
+);
 
 #[test]
 fn divide_sparc() {
@@ -89,16 +170,11 @@ fn divide_sparc() {
 
         let mut rem: u128 = 0;
         let quo: u128 = u128_divide_sparc(lhs, rhs, &mut rem);
-        if rhs <= rem || (lhs != rhs.wrapping_mul(quo).wrapping_add(rem)) {
+        if rhs <= rem || (Some(lhs) != rhs.checked_mul(quo).and_then(|p| p.checked_add(rem))) {
             panic!(
-                "u128_divide_sparc({}, {}): \
-                std:({}, {}), builtins:({}, {})",
-                lhs,
-                rhs,
+                "u128_divide_sparc({lhs}, {rhs}): std:({}, {}), builtins:({quo}, {rem})",
                 lhs.wrapping_div(rhs),
                 lhs.wrapping_rem(rhs),
-                quo,
-                rem
             );
         }
     });
