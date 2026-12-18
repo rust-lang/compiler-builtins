@@ -91,6 +91,8 @@ fn main() {
 fn configure_check_cfg() {
     // Functions where we can set the "optimized-c" flag
     const HAS_OPTIMIZED_C: &[&str] = &[
+        "__aeabi_idiv0",
+        "__aeabi_ldiv0",
         "__ashldi3",
         "__ashlsi3",
         "__ashrdi3",
@@ -330,7 +332,8 @@ mod c {
 
         if cfg.target_arch == "arm" && cfg.target_vendor != "apple" && cfg.target_env != "msvc" {
             sources.extend(&[
-                ("__aeabi_div0", "arm/aeabi_div0.c"),
+                ("__aeabi_idiv0", "arm/aeabi_div0.c"),
+                ("__aeabi_ldiv0", "arm/aeabi_div0.c"),
                 ("__aeabi_drsub", "arm/aeabi_drsub.c"),
                 ("__aeabi_frsub", "arm/aeabi_frsub.c"),
                 ("__bswapdi2", "arm/bswapdi2.S"),

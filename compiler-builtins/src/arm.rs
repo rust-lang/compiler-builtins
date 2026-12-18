@@ -76,6 +76,20 @@ intrinsics! {
         );
     }
 
+    #[maybe_use_optimized_c_shim]
+    /// See `zero_div_fn`, we just make this the identity function
+    #[cfg(not(any(target_vendor = "apple", target_env = "msvc")))]
+    pub extern "aapcs" fn __aeabi_idiv0(return_value: i32) -> i32 {
+        return_value
+    }
+
+    #[maybe_use_optimized_c_shim]
+    /// See `zero_div_fn`, we just make this the identity function
+    #[cfg(not(any(target_vendor = "apple", target_env = "msvc")))]
+    pub extern "aapcs" fn __aeabi_ldiv0(return_value: i64) -> i64 {
+        return_value
+    }
+
     // FIXME(arm): The `*4` and `*8` variants should be defined as aliases.
 
     /// `memcpy` provided with the `aapcs` ABI.
