@@ -51,6 +51,12 @@ fn main() {
     let cfg = Config::from_env(Library::BuiltinsTest);
     configure::emit(&cfg);
 
+    // Used to find the runner (e.g. QEMU) when tests run themselves in a subprocess
+    println!(
+        "cargo::rustc-env=BUILTINS_TEST_TARGET={}",
+        cfg.target_triple
+    );
+
     let mut to_set = HashSet::new();
 
     // These platforms do not have f128 symbols available in their system libraries, so

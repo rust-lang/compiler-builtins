@@ -2,21 +2,19 @@
 #[allow(unused_macros)]
 macro_rules! impl_normalization_shift {
     (
+        $(#[$attr:meta])*
         $name:ident, // name of the normalization shift function
         // boolean for if `$uX::leading_zeros` should be used (if an architecture does not have a
-        // hardware instruction for `usize::leading_zeros`, then this should be `true`)
+        // hardware instruction for `usize::leading_zeros`, then this should be `false`)
         $use_lz:ident,
-        $n:tt, // the number of bits in a $iX or $uX
         $uX:ident, // unsigned integer type for the inputs of `$name`
-        $iX:ident, // signed integer type for the inputs of `$name`
-        $($unsigned_attr:meta),* // attributes for the function
     ) => {
         /// Finds the shift left that the divisor `div` would need to be normalized for a binary
         /// long division step with the dividend `duo`. NOTE: This function assumes that these edge
         /// cases have been handled before reaching it:
         /// `
         /// if div == 0 {
-        ///     panic!("attempt to divide by zero")
+        ///     return ...
         /// }
         /// if duo < div {
         ///     return (0, duo)
@@ -43,9 +41,7 @@ macro_rules! impl_normalization_shift {
         /// Note: If the software bisection algorithm is being used in this function, it happens
         /// that full normalization always occurs, so be careful that new algorithms are not
         /// invisibly depending on this invariant when `full_normalization` is set to `false`.
-        $(
-            #[$unsigned_attr]
-        )*
+        $(#[$attr])*
         fn $name(duo: $uX, div: $uX, full_normalization: bool) -> usize {
             // We have to find the leading zeros of `div` to know where its msb (most significant
             // set bit) is to even begin binary long division. It is also good to know where the msb
@@ -72,7 +68,7 @@ macro_rules! impl_normalization_shift {
             } else {
                 let mut test = duo;
                 shl = 0usize;
-                let mut lvl = $n >> 1;
+                let mut lvl = ($uX::BITS as usize) >> 1;
                 loop {
                     let tmp = test >> lvl;
                     // It happens that a final `duo < (div << shl)` check is not needed, because the
@@ -86,7 +82,7 @@ macro_rules! impl_normalization_shift {
                     // narrow down bisection
                     lvl >>= 1;
                     if lvl == 0 {
-                        break
+                        break;
                     }
                 }
             }
@@ -102,5 +98,5 @@ macro_rules! impl_normalization_shift {
             */
             shl
         }
-    }
+    };
 }

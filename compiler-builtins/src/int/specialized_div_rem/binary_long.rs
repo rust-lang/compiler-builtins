@@ -7,24 +7,22 @@
 #[allow(unused_macros)]
 macro_rules! impl_binary_long {
     (
+        $(#[$attr:meta])*
         $fn:ident, // name of the unsigned division function
-        $zero_div_fn:ident, // function called when division by zero is attempted
+        $zero_div_fn:ident, // function called with saturating quotient for division by zero
         $normalization_shift:ident, // function for finding the normalization shift
-        $n:tt, // the number of bits in a $iX or $uX
         $uX:ident, // unsigned integer type for the inputs and outputs of `$fn`
-        $iX:ident // signed integer type with same bitwidth as `$uX`
-        $(, $fun_attr:meta)* // attributes for the function
+        $iX:ident, // signed integer type with the same bit width as $uX
     ) => {
         /// Computes the quotient and remainder of `duo` divided by `div` and returns them as a
         /// tuple.
-        $(
-            #[$fun_attr]
-        )*
+        $(#[$attr])*
         pub fn $fn(duo: $uX, div: $uX) -> ($uX, $uX) {
             let mut duo = duo;
             // handle edge cases before calling `$normalization_shift`
             if div == 0 {
-                $zero_div_fn()
+                let quo = if duo == 0 { 0 } else { $uX::MAX };
+                return ($zero_div_fn(quo), duo);
             }
             if duo < div {
                 return (0, duo);
@@ -111,10 +109,10 @@ macro_rules! impl_binary_long {
             //   `shl == 0` branch. This check is strong enough to prevent set bits of `pow` and
             //   `div` from being shifted off the end. This check also only occurs on half of steps
             //   on average, since it is behind the `(sub as $iX) >= 0` branch.
-            // - `shl` is now not needed by any aspect of of the loop and thus only 3 variables are
+            // - `shl` is now not needed by any aspect of the loop and thus only 3 variables are
             //   being updated between steps
             //
-            // There are many variations of this algorithm, but this encompases the largest number
+            // There are many variations of this algorithm, but this encompasses the largest number
             // of architectures and does not rely on carry flags, add-with-carry, or SWAR
             // complications to be decently fast.
             /*
@@ -153,10 +151,11 @@ macro_rules! impl_binary_long {
 
             /*
             // Perform one binary long division step on the already normalized arguments, because
-            // the main. Note that this does a full normalization since the central loop needs
-            // `duo.leading_zeros()` to be at least 1 more than `div.leading_zeros()`. The original
-            // variation only did normalization to the nearest 4 steps, but this makes handling edge
-            // cases much harder. We do a full normalization and perform a binary long division
+            // the main loop needs the sign bit. Note that this does a full normalization since the
+            // central loop needs `duo.leading_zeros()` to be at least 1 more than
+            // `div.leading_zeros()`. The original variation only did normalization to the nearest 4
+            // steps, but this makes handling edge cases much harder. We do a full normalization and
+            // perform a binary long division
             // step. In the edge case where the msbs of `duo` and `div` are set, it clears the msb
             // of `duo`, then the edge case handler shifts `div` right and does another long
             // division step to always insure `duo.leading_zeros() + 1 >= div.leading_zeros()`.
@@ -284,7 +283,7 @@ macro_rules! impl_binary_long {
             //
             // 1 is subtracted from `div`. I will differentiate the `shl` part of `div` and the
             // quotient part of `duo` with `^`s.
-            // chars.
+            //
             //     div:0b00110000
             //               ^^^^
             //   +     0b11111111
@@ -325,7 +324,7 @@ macro_rules! impl_binary_long {
             // ________________
             //       0b00101110
             //              ^^^
-            // `duo` is now back in the `duo_shl1` state it was at in the the third step, with an
+            // `duo` is now back in the `duo_shl1` state it was at in the third step, with an
             // unset quotient bit.
             //
             // final step (`shl` was 4, so exactly 4 steps must be taken)
@@ -374,7 +373,7 @@ macro_rules! impl_binary_long {
             let mut quo: $uX = 0;
             loop {
                 let sub = duo.wrapping_sub(div);
-                let sign_mask = !((sub as $iX).wrapping_shr($n - 1) as $uX);
+                let sign_mask = !((sub as $iX).wrapping_shr($uX::BITS - 1) as $uX);
                 duo -= div & sign_mask;
                 quo |= pow & sign_mask;
                 div >>= 1;
@@ -434,14 +433,14 @@ macro_rules! impl_binary_long {
                 // shift left 1 and subtract
                 duo = duo.wrapping_shl(1).wrapping_sub(div);
                 // create mask
-                let mask = (duo as $iX).wrapping_shr($n - 1) as $uX;
+                let mask = (duo as $iX).wrapping_shr($uX::BITS - 1) as $uX;
                 // restore
                 duo = duo.wrapping_add(div & mask);
             }
             // unpack
             return ((duo & mask) | quo, duo >> shl);
 
-            // miscellanious binary long division algorithms that might be better for specific
+            // miscellaneous binary long division algorithms that might be better for specific
             // architectures
 
             // Another kind of long division uses an interesting fact that `div` and `pow` can be
@@ -547,6 +546,216 @@ macro_rules! impl_binary_long {
             // unpack
             return ((duo & mask) | quo, duo >> shl);
             */
+
+            // This is the single-shift restoring SWAR algorithm. It is exquisitely painful to do
+            // variable shift operations on AVR. The problem with the other SWAR algorithms is that
+            // they rely on normalization and unpacking which add on many extra shift operations. It
+            // is possible to logically concatenate `duo` and `rem` together, and with single
+            // continuous ADC motions perform division without needing to shift anything else. If
+            // done in a fixed number of steps, it amazingly requires no pre or post-conditions
+            // besides the division-by-zero check.
+            //
+            // Using the 89 divided by 3 example:
+            //  rem,duo: 0b00000000_01011001
+            //     div:  0b00000011
+            //
+            // ...
+            // The first 3 steps just shift left
+            //  rem,duo: 0b00000010_11001000
+            //     div:  0b00000011
+            //
+            // Step 4, `rem >= div`
+            //  rem,duo: 0b00000101_10010000
+            //     div:  0b00000011
+            // It only needs to subtract the `rem` part because it does not oversubtract,
+            //  and a quotient bit is set.
+            //  rem,duo: 0b00000010_10010001
+            //     div:  0b00000011
+            //
+            // ...
+            // Step 8 ends with 2u8 for `rem` and all the quotient bits in `duo` as 29u8
+            //  rem,duo: 0b00000010_00011101
+            //     div:  0b00000011
+            /*let mut rem: $uX = 0;
+            let mut i = $uX::BITS;
+            loop {
+                // shifting `rem` and `duo` together left one bit
+                rem = (duo >> ($uX::BITS - 1)) | (rem << 1);
+                duo <<= 1;
+                if rem >= div {
+                    rem -= div;
+                    // set quotient bit in lsb
+                    duo |= 1;
+                }
+                i -= 1;
+                if i == 0 {
+                    return (duo, rem);
+                }
+            }*/
+        }
+    };
+}
+
+/// A single division function that can handle all the core integer sizes (modulo some setup).
+///
+/// `div` must be the divisor as a little endian byte slice. `duo` must consist of the dividend in
+/// the same fashion. `rem` needs to be all zero bytes. They must all be of equal length. The
+/// function will return with `duo` being the quotient and `rem` being the remainder. Returns `true`
+/// if division-by-zero occurred, in which case it uses saturating semantics.
+///
+/// # Safety
+///
+/// The slice lengths must all be equal, nonempty, and no more than 31 bytes in length
+// used on AVR and MSP430
+#[allow(dead_code)]
+pub unsafe fn slice_single_shift_binary_long(rem: &mut [u8], duo: &mut [u8], div: &[u8]) -> bool {
+    // not `debug_assert_eq!`, because `compiler_builtins` cannot use formatting code from `core`
+    debug_assert!(duo.len() == div.len());
+    debug_assert!(rem.len() == div.len());
+    // this is because of indexing the first byte, and we store the number of bits in a `u8`
+    debug_assert!((!duo.is_empty()) && (duo.len() < 32));
+    // using the single shift approach described in `impl_binary_long`
+
+    // use `u8` counters and explicit ADC chains for AVR, and use all unchecked slice accesses to
+    // prevent bringing in panic code
+
+    // Safety: this is all unchecked accesses with easily verifiable bounds
+    unsafe {
+        // find the number of numerically significant digits and do the zero comparison at the
+        // same time
+        let mut div_nsd = div.len() as u8;
+        loop {
+            if *div.get_unchecked(usize::from(div_nsd - 1)) != 0 {
+                break;
+            }
+            div_nsd -= 1;
+            if div_nsd == 0 {
+                break;
+            }
+        }
+        let mut duo_nsd = duo.len() as u8;
+        loop {
+            if *duo.get_unchecked(usize::from(duo_nsd - 1)) != 0 {
+                break;
+            }
+            duo_nsd -= 1;
+            if duo_nsd == 0 {
+                break;
+            }
+        }
+        // precondition for `duo` and `div` being nonzero, and catch most `div > duo` cases
+        if (div_nsd == 0) || (div_nsd > duo_nsd) {
+            // saturate when dividing nonzero `duo` by zero
+            let fill = if (div_nsd == 0) && (duo_nsd != 0) {
+                u8::MAX
+            } else {
+                0
+            };
+            let len = duo.len() as u8;
+            let mut i = 0u8;
+            loop {
+                if i >= len {
+                    break;
+                }
+                *rem.get_unchecked_mut(usize::from(i)) = *duo.get_unchecked(usize::from(i));
+                *duo.get_unchecked_mut(usize::from(i)) = fill;
+                i += 1;
+            }
+            return div_nsd == 0;
+        }
+
+        // Note there is an additional optimization to preshift by whole bytes, but it adds to code
+        // size and only significantly speeds up wide divisors
+
+        let mut i = duo_nsd.wrapping_mul(8);
+        loop {
+            let mut j = 0u8;
+            let mut shl_carry = false;
+            let mut cmp_borrow = false;
+            loop {
+                if j >= duo_nsd {
+                    break;
+                }
+                // shift left
+                let tmp = duo.get_unchecked_mut(usize::from(j));
+                (*tmp, shl_carry) = tmp.carrying_add(*tmp, shl_carry);
+                j += 1;
+            }
+            let mut j = 0u8;
+            loop {
+                if j >= div_nsd {
+                    break;
+                }
+                // continue the shift left
+                let tmp = rem.get_unchecked_mut(usize::from(j));
+                (*tmp, shl_carry) = tmp.carrying_add(*tmp, shl_carry);
+                // and in the same loop calculate the `rem >= div` comparison
+                cmp_borrow = tmp
+                    .borrowing_sub(*div.get_unchecked(usize::from(j)), cmp_borrow)
+                    .1;
+                j += 1;
+            }
+            // because of the asymmetric truncation, a new case is that the msb of the shift left
+            // can virtually be shifted out, but if we also do the restore on `shl_carry` it works
+            // out
+            if (!cmp_borrow) | shl_carry {
+                // `rem >= div`
+                let mut j = 0u8;
+                let mut borrow = false;
+                loop {
+                    if j >= div_nsd {
+                        break;
+                    }
+                    let tmp = rem.get_unchecked_mut(usize::from(j));
+                    (*tmp, borrow) = tmp.borrowing_sub(*div.get_unchecked(usize::from(j)), borrow);
+                    j += 1;
+                }
+                // set quotient bit in lsb
+                *duo.get_unchecked_mut(0) |= 1;
+            }
+            i -= 1;
+            if i == 0 {
+                return false;
+            }
+        }
+    }
+}
+
+/// Creates unsigned and signed division functions that use "single shift" binary long division,
+/// designed for extremely limited architectures like AVR. This avoids an inlining explosion that
+/// the other methods are afflicted by.
+#[allow(unused_macros)]
+macro_rules! impl_single_shift_binary_long {
+    (
+        $(#[$attr:meta])*
+        $fn:ident, // name of the unsigned division function
+        $zero_div_fn:ident, // function called with saturating quotient for division by zero
+        $slice_single_shift_binary_long:ident, // common slice based division function
+        $uX:ident, // unsigned integer type for the inputs and outputs of `$fn`
+    ) => {
+        /// Computes the quotient and remainder of `duo` divided by `div` and returns them as a
+        /// tuple.
+        $(#[$attr])*
+        pub fn $fn(duo: $uX, div: $uX) -> ($uX, $uX) {
+            const {
+                assert!($uX::BITS <= 128);
+            }
+            let mut rem = [0; ($uX::BITS as usize) / 8];
+            let mut duo = duo.to_le_bytes();
+            let div = div.to_le_bytes();
+            // Safety: We are under the 31 byte limit, and the slices are all of equal length and
+            // nonempty
+            let divided_by_zero =
+                unsafe { $slice_single_shift_binary_long(&mut rem, &mut duo, &div) };
+            let quo = $uX::from_le_bytes(duo);
+            (
+                if divided_by_zero {
+                    $zero_div_fn(quo)
+                } else {
+                    quo
+                },
+                $uX::from_le_bytes(rem),
+            )
         }
     };
 }

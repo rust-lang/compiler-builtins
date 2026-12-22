@@ -6,19 +6,20 @@
 #[allow(unused_macros)]
 macro_rules! impl_asymmetric {
     (
+        $(#[$attr:meta])*
         $fn:ident, // name of the unsigned division function
-        $zero_div_fn:ident, // function called when division by zero is attempted
+        $zero_div_fn:ident, // function called with saturating quotient for division by zero
         $half_division:ident, // function for division of a $uX by a $uX
         $asymmetric_division:ident, // function for division of a $uD by a $uX
-        $n_h:expr, // the number of bits in a $iH or $uH
         $uH:ident, // unsigned integer with half the bit width of $uX
         $uX:ident, // unsigned integer with half the bit width of $uD
-        $uD:ident // unsigned integer type for the inputs and outputs of `$fn`
+        $uD:ident, // unsigned integer type for the inputs and outputs of `$fn`
     ) => {
         /// Computes the quotient and remainder of `duo` divided by `div` and returns them as a
         /// tuple.
+        $(#[$attr])*
         pub fn $fn(duo: $uD, div: $uD) -> ($uD, $uD) {
-            let n: u32 = $n_h * 2;
+            let n = $uX::BITS;
 
             let duo_lo = duo as $uX;
             let duo_hi = (duo >> n) as $uX;
@@ -26,7 +27,8 @@ macro_rules! impl_asymmetric {
             let div_hi = (div >> n) as $uX;
             if div_hi == 0 {
                 if div_lo == 0 {
-                    $zero_div_fn()
+                    let quo = if duo == 0 { 0 } else { $uD::MAX };
+                    return ($zero_div_fn(quo), duo);
                 }
                 if duo_hi < div_lo {
                     // `$uD` by `$uX` division with a quotient that will fit into a `$uX`
@@ -34,7 +36,7 @@ macro_rules! impl_asymmetric {
                     return (quo as $uD, rem as $uD);
                 } else {
                     // Short division using the $uD by $uX division
-                    let (quo_hi, rem_hi) = $half_division(duo_hi, div_lo);
+                    let (quo_hi, rem_hi) = unsafe { $half_division(duo_hi, div_lo) };
                     let tmp = unsafe {
                         $asymmetric_division((duo_lo as $uD) | ((rem_hi as $uD) << n), div_lo)
                     };
