@@ -1,6 +1,8 @@
 //! Aarch64 targets have two possible implementations for atomics:
+//!
 //! 1. Load-Locked, Store-Conditional (LL/SC), older and slower.
 //! 2. Large System Extensions (LSE), newer and faster.
+//!
 //! To avoid breaking backwards compat, C toolchains introduced a concept of "outlined atomics",
 //! where atomic operations call into the compiler runtime to dispatch between two depending on
 //! which is supported on the current CPU.
@@ -34,6 +36,10 @@ intrinsics! {
 }
 
 /// Function to enable/disable LSE. To be used only for testing purposes.
+///
+/// # Safety
+///
+/// Can only be called if the feature is available.
 #[cfg(feature = "unstable-public-internals")]
 pub unsafe fn set_have_lse_atomics(has_lse: bool) {
     let lse_flag = if has_lse { 1 } else { 0 };
@@ -190,6 +196,9 @@ macro_rules! sanitize_ptr {
 macro_rules! compare_and_swap {
     ($ordering:ident, $bytes:tt, $name:ident) => {
         intrinsics! {
+            /// # Safety
+            ///
+            /// `ptr` must be valid for atomic access.
             pub unsafe extern "C" fn $name (
                 expected: int_ty!($bytes), desired: int_ty!($bytes), ptr: *mut int_ty!($bytes)
             ) -> int_ty!($bytes) {
@@ -240,6 +249,9 @@ macro_rules! compare_and_swap {
 macro_rules! compare_and_swap_u128 {
     ($ordering:ident, $name:ident) => {
         intrinsics! {
+            /// # Safety
+            ///
+            /// `ptr` must be valid for atomic access.
             pub unsafe extern "C" fn $name (
                 expected: u128, desired: u128, ptr: *mut u128
             ) -> u128 {
@@ -299,6 +311,9 @@ macro_rules! compare_and_swap_u128 {
 macro_rules! swap {
     ($ordering:ident, $bytes:tt, $name:ident) => {
         intrinsics! {
+            /// # Safety
+            ///
+            /// `ptr` must be valid for atomic access.
             pub unsafe extern "C" fn $name (
                 left: int_ty!($bytes), right_ptr: *mut int_ty!($bytes)
             ) -> int_ty!($bytes) {
@@ -342,6 +357,9 @@ macro_rules! swap {
 macro_rules! fetch_op {
     ($ordering:ident, $bytes:tt, $name:ident, $op:literal, $lse_op:literal) => {
         intrinsics! {
+            /// # Safety
+            ///
+            /// `ptr` must be valid for atomic access.
             pub unsafe extern "C" fn $name (
                 val: int_ty!($bytes), ptr: *mut int_ty!($bytes)
             ) -> int_ty!($bytes) {
