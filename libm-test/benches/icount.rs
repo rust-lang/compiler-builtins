@@ -279,6 +279,7 @@ library_benchmark_group!(
         icount_bench_log2,
         icount_bench_log2f,
         icount_bench_log2p1,
+        icount_bench_log2p1f,
         icount_bench_logf,
         icount_bench_lshr_u128,
         icount_bench_lshr_u32,

@@ -1501,6 +1501,66 @@ fn log2f_cases() -> Vec<TestCase<op::log2f::Routine>> {
     cases![]
 }
 
+fn log2p1f_cases() -> Vec<TestCase<op::log2p1f::Routine>> {
+    let mut cases = cases![];
+
+    // Exceptional inputs from CORE-MATH and their neighbors.
+    for bits in [
+        0x32ff_7045,
+        0xb395_efbb,
+        0x35a1_4df7,
+        0x3841_cb81,
+        0xbac9_363d,
+        0x5292_8e33,
+        0x4ebd_09e3,
+        0xbd6d_142e,
+    ] {
+        for adjacent in [bits - 1, bits, bits + 1] {
+            cases.push(TestCase {
+                input: (f32::from_bits(adjacent),),
+                output: None,
+            });
+        }
+    }
+
+    // Subnormal, polynomial, and domain boundaries, with both signs.
+    for bits in [
+        0x0000_0001,
+        0x0058_b90b,
+        0x0080_0000,
+        0x329c_5639,
+        0x3963_8a7e,
+        0x3b9d_9d34,
+        0x3cb7_aa26,
+        0x3cc0_0000,
+        0x3f80_0000,
+        0x7f7f_ffff,
+    ] {
+        for adjacent in [bits - 1, bits, bits + 1] {
+            for sign in [0, f32::SIGN_MASK] {
+                cases.push(TestCase {
+                    input: (f32::from_bits(adjacent | sign),),
+                    output: None,
+                });
+            }
+        }
+    }
+
+    // Check the neighbors of exact results with MPFR.
+    for n in 1..=24 {
+        for x in [libm::ldexpf(1.0, n) - 1.0, libm::ldexpf(1.0, -n) - 1.0] {
+            for bits in [x.to_bits() - 1, x.to_bits() + 1] {
+                cases.push(TestCase {
+                    input: (f32::from_bits(bits),),
+                    output: None,
+                });
+            }
+        }
+    }
+
+    cases
+}
+
 fn log2p1_cases() -> Vec<TestCase<op::log2p1::Routine>> {
     let mut cases = cases![];
 
