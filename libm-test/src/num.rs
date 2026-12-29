@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn test_next_up_down() {
-        for (i, v) in f8::ALL.into_iter().enumerate() {
+        for (i, v) in f8::ALL_NORMAL.into_iter().enumerate() {
             let down = v.next_down().to_bits();
             let up = v.next_up().to_bits();
 
@@ -264,18 +264,18 @@ mod tests {
                 let expected = if v == f8::ZERO {
                     1 | f8::SIGN_MASK
                 } else {
-                    f8::ALL[i - 1].to_bits()
+                    f8::ALL_NORMAL[i - 1].to_bits()
                 };
                 assert_eq!(down, expected, "{i} next_down({v:#010b})");
             }
 
-            if i == f8::ALL_LEN - 1 {
+            if i == f8::ALL_NORMAL.len() - 1 {
                 assert_eq!(up, f8::INFINITY.to_bits(), "{i} next_up({v:#010b})");
             } else {
                 let expected = if v == f8::NEG_ZERO {
                     1
                 } else {
-                    f8::ALL[i + 1].to_bits()
+                    f8::ALL_NORMAL[i + 1].to_bits()
                 };
                 assert_eq!(up, expected, "{i} next_up({v:#010b})");
             }
@@ -284,14 +284,17 @@ mod tests {
 
     #[test]
     fn test_next_up_down_inf_nan() {
-        assert_eq!(f8::NEG_INFINITY.next_up().to_bits(), f8::ALL[0].to_bits(),);
+        assert_eq!(
+            f8::NEG_INFINITY.next_up().to_bits(),
+            f8::ALL_NORMAL[0].to_bits(),
+        );
         assert_eq!(
             f8::NEG_INFINITY.next_down().to_bits(),
             f8::NEG_INFINITY.to_bits(),
         );
         assert_eq!(
             f8::INFINITY.next_down().to_bits(),
-            f8::ALL[f8::ALL_LEN - 1].to_bits(),
+            f8::ALL_NORMAL.last().unwrap().to_bits(),
         );
         assert_eq!(f8::INFINITY.next_up().to_bits(), f8::INFINITY.to_bits(),);
         assert_eq!(f8::NAN.next_up().to_bits(), f8::NAN.to_bits(),);
@@ -300,10 +303,13 @@ mod tests {
 
     #[test]
     fn test_n_up_down_quick() {
-        assert_eq!(f8::ALL[0].n_up(4).to_bits(), f8::ALL[4].to_bits(),);
         assert_eq!(
-            f8::ALL[f8::ALL_LEN - 1].n_down(4).to_bits(),
-            f8::ALL[f8::ALL_LEN - 5].to_bits(),
+            f8::ALL_NORMAL[0].n_up(4).to_bits(),
+            f8::ALL_NORMAL[4].to_bits(),
+        );
+        assert_eq!(
+            f8::ALL_NORMAL.last().unwrap().n_down(4).to_bits(),
+            f8::ALL_NORMAL[f8::ALL_NORMAL.len() - 5].to_bits(),
         );
 
         // Check around zero
@@ -330,10 +336,13 @@ mod tests {
 
     #[test]
     fn test_n_up_down_inf_nan_zero() {
-        assert_eq!(f8::NEG_INFINITY.n_up(1).to_bits(), f8::ALL[0].to_bits());
+        assert_eq!(
+            f8::NEG_INFINITY.n_up(1).to_bits(),
+            f8::ALL_NORMAL[0].to_bits()
+        );
         assert_eq!(
             f8::NEG_INFINITY.n_up(239).to_bits(),
-            f8::ALL[f8::ALL_LEN - 1].to_bits()
+            f8::ALL_NORMAL.last().unwrap().to_bits()
         );
         assert_eq!(f8::NEG_INFINITY.n_up(240).to_bits(), f8::INFINITY.to_bits());
         assert_eq!(
@@ -343,9 +352,12 @@ mod tests {
 
         assert_eq!(
             f8::INFINITY.n_down(1).to_bits(),
-            f8::ALL[f8::ALL_LEN - 1].to_bits()
+            f8::ALL_NORMAL.last().unwrap().to_bits()
         );
-        assert_eq!(f8::INFINITY.n_down(239).to_bits(), f8::ALL[0].to_bits());
+        assert_eq!(
+            f8::INFINITY.n_down(239).to_bits(),
+            f8::ALL_NORMAL[0].to_bits()
+        );
         assert_eq!(
             f8::INFINITY.n_down(240).to_bits(),
             f8::NEG_INFINITY.to_bits()
@@ -361,25 +373,25 @@ mod tests {
 
     /// True if the specified range of `f8::ALL` includes both +0 and -0
     fn crossed_zero(start: usize, end: usize) -> bool {
-        let crossed = &f8::ALL[start..=end];
+        let crossed = &f8::ALL_NORMAL[start..=end];
         crossed.iter().any(|f| f8::eq_repr(*f, f8::ZERO))
             && crossed.iter().any(|f| f8::eq_repr(*f, f8::NEG_ZERO))
     }
 
     #[test]
     fn test_n_up_down() {
-        for (i, v) in f8::ALL.into_iter().enumerate() {
-            for n in 0..f8::ALL_LEN {
+        for (i, v) in f8::ALL_NORMAL.into_iter().enumerate() {
+            for n in 0..f8::ALL_NORMAL.len() {
                 let down = v.n_down(n as u8).to_bits();
                 let up = v.n_up(n as u8).to_bits();
 
                 if let Some(down_exp_idx) = i.checked_sub(n) {
                     // No overflow
-                    let mut expected = f8::ALL[down_exp_idx].to_bits();
+                    let mut expected = f8::ALL_NORMAL[down_exp_idx].to_bits();
                     if n >= 1 && crossed_zero(down_exp_idx, i) {
                         // If both -0 and +0 are included, we need to adjust our expected value
                         match down_exp_idx.checked_sub(1) {
-                            Some(v) => expected = f8::ALL[v].to_bits(),
+                            Some(v) => expected = f8::ALL_NORMAL[v].to_bits(),
                             // Saturate to -inf if we are out of values
                             None => expected = f8::NEG_INFINITY.to_bits(),
                         }
@@ -395,17 +407,17 @@ mod tests {
                 }
 
                 let mut up_exp_idx = i + n;
-                if up_exp_idx < f8::ALL_LEN {
+                if up_exp_idx < f8::ALL_NORMAL.len() {
                     // No overflow
-                    if n >= 1 && up_exp_idx < f8::ALL_LEN && crossed_zero(i, up_exp_idx) {
+                    if n >= 1 && up_exp_idx < f8::ALL_NORMAL.len() && crossed_zero(i, up_exp_idx) {
                         // If both -0 and +0 are included, we need to adjust our expected value
                         up_exp_idx += 1;
                     }
 
-                    let expected = if up_exp_idx >= f8::ALL_LEN {
+                    let expected = if up_exp_idx >= f8::ALL_NORMAL.len() {
                         f8::INFINITY.to_bits()
                     } else {
-                        f8::ALL[up_exp_idx].to_bits()
+                        f8::ALL_NORMAL[up_exp_idx].to_bits()
                     };
 
                     assert_eq!(up, expected, "{i} {n} n_up({v:#010b})");
@@ -419,8 +431,8 @@ mod tests {
 
     #[test]
     fn test_ulp_between() {
-        for (i, x) in f8::ALL.into_iter().enumerate() {
-            for (j, y) in f8::ALL.into_iter().enumerate() {
+        for (i, x) in f8::ALL_NORMAL.into_iter().enumerate() {
+            for (j, y) in f8::ALL_NORMAL.into_iter().enumerate() {
                 let ulp = ulp_between(x, y).unwrap();
                 let make_msg = || format!("i: {i} j: {j} x: {x:b} y: {y:b} ulp {ulp}");
 
@@ -450,19 +462,19 @@ mod tests {
     fn test_ulp_between_inf_nan_zero() {
         assert_eq!(
             ulp_between(f8::NEG_INFINITY, f8::INFINITY).unwrap(),
-            f8::ALL_LEN as u8
+            f8::ALL_NORMAL.len() as u8
         );
         assert_eq!(
             ulp_between(f8::INFINITY, f8::NEG_INFINITY).unwrap(),
-            f8::ALL_LEN as u8
+            f8::ALL_NORMAL.len() as u8
         );
         assert_eq!(
-            ulp_between(f8::NEG_INFINITY, f8::ALL[f8::ALL_LEN - 1]).unwrap(),
-            f8::ALL_LEN as u8 - 1
+            ulp_between(f8::NEG_INFINITY, *f8::ALL_NORMAL.last().unwrap()).unwrap(),
+            f8::ALL_NORMAL.len() as u8 - 1
         );
         assert_eq!(
-            ulp_between(f8::INFINITY, f8::ALL[0]).unwrap(),
-            f8::ALL_LEN as u8 - 1
+            ulp_between(f8::INFINITY, f8::ALL_NORMAL[0]).unwrap(),
+            f8::ALL_NORMAL.len() as u8 - 1
         );
 
         assert_eq!(ulp_between(f8::ZERO, f8::NEG_ZERO).unwrap(), 0);
