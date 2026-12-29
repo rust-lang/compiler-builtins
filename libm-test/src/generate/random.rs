@@ -1,10 +1,11 @@
-use std::env;
+use std::fmt;
+use std::hash::Hash;
 use std::ops::{Deref, DerefMut, RangeInclusive};
-use std::sync::LazyLock;
 
 use libm::support::{Float, Int};
+use numeric_test::random::{Seed, rand};
+use rand::distr::StandardUniform;
 use rand::distr::uniform::SampleUniform;
-use rand::distr::{Alphanumeric, StandardUniform};
 use rand::prelude::Distribution;
 use rand::rngs::ChaCha8Rng;
 use rand::{RngExt, SeedableRng};
@@ -16,16 +17,17 @@ use crate::run_cfg::{arg_max_iterations, int_range};
 
 pub(crate) const SEED_ENV: &str = "LIBM_SEED";
 
-pub static SEED: LazyLock<[u8; 32]> = LazyLock::new(|| {
-    let s = env::var(SEED_ENV).unwrap_or_else(|_| {
-        let mut rng = rand::rng();
-        (0..32).map(|_| rng.sample(Alphanumeric) as char).collect()
-    });
+pub(crate) fn seed() -> (Seed, &'static str) {
+    numeric_test::random::seed_from_env(SEED_ENV)
+}
 
-    s.as_bytes().try_into().unwrap_or_else(|_| {
-        panic!("Seed must be 32 characters, got `{s}`");
-    })
-});
+pub fn default_det_rng() -> ChaCha8Rng {
+    numeric_test::random::default_det_rng(seed().0)
+}
+
+pub fn unique_det_rng(key: impl Hash + fmt::Debug) -> ChaCha8Rng {
+    numeric_test::random::unique_det_rng(seed().0, key)
+}
 
 /// Generate a sequence of random values of this type.
 pub trait RandomInput: Sized {
@@ -60,11 +62,15 @@ impl Clone for ChaCha8Clone {
 }
 
 /// Generate a sequence of deterministically random floats.
-fn random_floats<F: Float>(count: u64) -> impl Iterator<Item = F> + Clone
+fn random_floats<F: Float>(
+    ctx: &CheckCtx,
+    argnum: usize,
+    count: u64,
+) -> impl Iterator<Item = F> + Clone
 where
     StandardUniform: Distribution<F::Int>,
 {
-    let mut rng = ChaCha8Clone(ChaCha8Rng::from_seed(*SEED));
+    let mut rng = ChaCha8Clone(unique_det_rng((ctx.fn_ident, argnum)));
 
     // Generate integers to get a full range of bitpatterns (including NaNs), then convert back
     // to the float type.
@@ -72,11 +78,16 @@ where
 }
 
 /// Generate a sequence of deterministically random `i32`s within a specified range.
-fn random_ints<I>(count: u64, range: RangeInclusive<I>) -> impl Iterator<Item = I> + Clone
+fn random_ints<I>(
+    ctx: &CheckCtx,
+    argnum: usize,
+    count: u64,
+    range: RangeInclusive<I>,
+) -> impl Iterator<Item = I> + Clone
 where
     I: Int + SampleUniform,
 {
-    let mut rng = ChaCha8Clone(ChaCha8Rng::from_seed(*SEED));
+    let mut rng = ChaCha8Clone(unique_det_rng((ctx.fn_ident, argnum)));
     (0..count).map(move |_| rng.random_range::<I, _>(range.clone()))
 }
 
@@ -85,7 +96,7 @@ macro_rules! impl_random_input {
         impl RandomInput for ($fty,) {
             fn get_cases(ctx: &CheckCtx) -> (impl Iterator<Item = Self>, u64) {
                 let count = arg_max_iterations(ctx, 0);
-                let iter = random_floats(count).map(|f: $fty| (f,));
+                let iter = random_floats(ctx, 0, count).map(|f: $fty| (f,));
                 (iter, count)
             }
         }
@@ -94,8 +105,8 @@ macro_rules! impl_random_input {
             fn get_cases(ctx: &CheckCtx) -> (impl Iterator<Item = Self>, u64) {
                 let count0 = arg_max_iterations(ctx, 0);
                 let count1 = arg_max_iterations(ctx, 1);
-                let iter0 = random_floats(count0);
-                let iter1 = random_floats(count1);
+                let iter0 = random_floats(ctx, 0, count0);
+                let iter1 = random_floats(ctx, 1, count1);
                 let iter = product2(iter0, iter1);
                 let count = count0.strict_mul(count1);
                 (iter, count)
@@ -107,9 +118,9 @@ macro_rules! impl_random_input {
                 let count0 = arg_max_iterations(ctx, 0);
                 let count1 = arg_max_iterations(ctx, 1);
                 let count2 = arg_max_iterations(ctx, 2);
-                let iter0 = random_floats(count0);
-                let iter1 = random_floats(count1);
-                let iter2 = random_floats(count2);
+                let iter0 = random_floats(ctx, 0, count0);
+                let iter1 = random_floats(ctx, 1, count1);
+                let iter2 = random_floats(ctx, 2, count2);
                 let iter = product3(iter0, iter1, iter2);
                 let count = count0.strict_mul(count1).strict_mul(count2);
                 (iter, count)
@@ -121,8 +132,8 @@ macro_rules! impl_random_input {
                 let count0 = arg_max_iterations(ctx, 0);
                 let count1 = arg_max_iterations(ctx, 1);
                 let range0 = int_range::<i32>(ctx, 0).unwrap_or(full_range());
-                let iter0 = random_ints(count0, range0);
-                let iter1 = random_floats(count1);
+                let iter0 = random_ints(ctx, 0, count0, range0);
+                let iter1 = random_floats(ctx, 1, count1);
                 let iter = product2(iter0, iter1);
                 let count = count0.strict_mul(count1);
                 (iter, count)
@@ -134,8 +145,8 @@ macro_rules! impl_random_input {
                 let count0 = arg_max_iterations(ctx, 0);
                 let count1 = arg_max_iterations(ctx, 1);
                 let range1 = int_range::<i32>(ctx, 1).unwrap_or(full_range());
-                let iter0 = random_floats(count0);
-                let iter1 = random_ints(count1, range1.clone());
+                let iter0 = random_floats(ctx, 0, count0);
+                let iter1 = random_ints(ctx, 1, count1, range1.clone());
                 let iter = product2(iter0, iter1);
                 let count = count0.strict_mul(count1);
                 (iter, count)
@@ -157,7 +168,7 @@ macro_rules! impl_random_input_int {
             fn get_cases(ctx: &CheckCtx) -> (impl Iterator<Item = Self>, u64) {
                 let count = arg_max_iterations(ctx, 0);
                 let range = int_range::<$ity>(ctx, 0).unwrap_or(full_range());
-                let iter = random_ints(count, range).map(|f: $ity| (f,));
+                let iter = random_ints(ctx, 0, count, range).map(|f: $ity| (f,));
                 (iter, count)
             }
         }
@@ -168,8 +179,8 @@ macro_rules! impl_random_input_int {
                 let count1 = arg_max_iterations(ctx, 1);
                 let range0 = int_range::<$ity>(ctx, 0).unwrap_or(full_range());
                 let range1 = int_range::<$ity>(ctx, 1).unwrap_or(full_range());
-                let iter0 = random_ints(count0, range0);
-                let iter1 = random_ints(count1, range1.clone());
+                let iter0 = random_ints(ctx, 0, count0, range0);
+                let iter1 = random_ints(ctx, 1, count1, range1.clone());
                 let iter = product2(iter0, iter1);
                 (iter, count0 * count1)
             }
@@ -184,8 +195,8 @@ macro_rules! impl_random_input_int {
                 let count1 = arg_max_iterations(ctx, 1);
                 let range0 = int_range::<$ity>(ctx, 0).unwrap_or(full_range());
                 let range1 = int_range::<u32>(ctx, 1).unwrap_or(full_range());
-                let iter0 = random_ints(count0, range0);
-                let iter1 = random_ints(count1, range1.clone());
+                let iter0 = random_ints(ctx, 0, count0, range0);
+                let iter1 = random_ints(ctx, 1, count1, range1.clone());
                 let iter = product2(iter0, iter1);
                 (iter, count0 * count1)
             }

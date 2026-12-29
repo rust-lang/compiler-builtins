@@ -39,7 +39,7 @@ pub use run_cfg::{
 use serde_json::{Value, json};
 pub use test_traits::{CheckOutput, Tuple, TupleCall};
 
-use crate::generate::random::{SEED, SEED_ENV};
+use crate::generate::random::{SEED_ENV, seed};
 
 /// Result type for tests is usually from `anyhow`. Most times there is no success value to
 /// propagate.
@@ -102,7 +102,7 @@ pub fn test_log(v: &Value) {
             "opt_level": env!("CFG_OPT_LEVEL"),
             "extensive_iterations": extensive_max_iterations(),
             "target_features": target_features,
-            SEED_ENV: str::from_utf8(SEED.as_slice()).unwrap(),
+            SEED_ENV: seed().1,
         }};
 
         let f = File::options()

@@ -726,7 +726,6 @@ dependencies = [
  "api-list-common",
  "compiler_builtins",
  "criterion",
- "getrandom",
  "gmp-mpfr-sys",
  "gnuplot",
  "gungraun",
@@ -738,7 +737,6 @@ dependencies = [
  "ndarray",
  "numeric-test",
  "paste",
- "rand",
  "rayon",
  "rug",
  "serde_json",
@@ -835,6 +833,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "nohash-hasher"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
+
+[[package]]
 name = "num-complex"
 version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -865,7 +869,11 @@ dependencies = [
 name = "numeric-test"
 version = "0.1.0"
 dependencies = [
+ "getrandom",
  "libm 0.2.16",
+ "nohash-hasher",
+ "rand",
+ "rand_seeder",
 ]
 
 [[package]]
@@ -1072,6 +1080,15 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rand_seeder"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45225a2ea2a8f7b2038a32088f3cc551ff50d764ffea05525f84cbfb5ee06626"
+dependencies = [
+ "rand_core",
+]
 
 [[package]]
 name = "rand_xoshiro"
