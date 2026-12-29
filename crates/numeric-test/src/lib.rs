@@ -16,5 +16,6 @@
 
 mod f8_impl;
 pub mod pattern;
+pub mod random;
 
 pub use f8_impl::f8;

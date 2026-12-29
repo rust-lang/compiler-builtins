@@ -7,6 +7,12 @@ publish = false
 
 [dependencies]
 libm = { workspace = true, default-features = false, features = ["unstable-public-internals"] }
+nohash-hasher.workspace = true
+rand.workspace = true
+rand_seeder.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
 
 [features]
 unstable-float = ["libm/unstable-float"]

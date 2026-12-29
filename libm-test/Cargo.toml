@@ -16,7 +16,6 @@ libm-macros.workspace = true
 musl-math-sys = { workspace = true, optional = true }
 numeric-test.workspace = true
 paste.workspace = true
-rand.workspace = true
 rug = { workspace = true, optional = true }
 serde_json.workspace = true
 
@@ -27,11 +26,7 @@ gungraun = { workspace = true, optional = true }
 ndarray = { workspace = true, optional = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-getrandom = { workspace = true, features = ["wasm_js"] }
 indicatif = { workspace = true, features = ["wasmbind"] }
-
-[build-dependencies]
-rand = { workspace = true, optional = true }
 
 [dev-dependencies]
 indicatif.workspace = true

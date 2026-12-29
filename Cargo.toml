@@ -22,6 +22,7 @@ default-members = [
     "builtins-test",
     "crates/api-list-common",
     "crates/libm-macros",
+    "crates/numeric-test",
     "libm",
     "libm-test",
 ]
@@ -59,6 +60,7 @@ libtest-mimic = "0.8.1"
 musl-math-sys = { path = "crates/musl-math-sys" }
 ndarray = "0.17.2"
 no-panic = "0.1.36"
+nohash-hasher = "0.2.0"
 numeric-test = { path = "crates/numeric-test" }
 object = { version = "0.41.0", features = ["wasm"] }
 panic-handler = { path = "crates/panic-handler" }
@@ -67,6 +69,7 @@ pretty_assertions = "1.4.1"
 proc-macro2 = "1.0.106"
 quote = "1.0.44"
 rand = { version = "0.10.0", features = ["chacha"] }
+rand_seeder = "0.5.0"
 rand_xoshiro = "0.8"
 rayon = "1.11.0"
 regex = "1.12.3"
