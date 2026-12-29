@@ -58,7 +58,7 @@ fn fuzz_values() {
     ];
     let mut i = 0;
     fuzz(10, |x: u16| {
-        assert_eq!(x, VALS[i]);
+        assert_eq!(x, VALS[i], "{i}");
         i += 1;
     });
 }

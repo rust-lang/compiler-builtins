@@ -11,8 +11,8 @@ type BigInt = rug::Integer;
 
 use libm_test::generate::random::SEED;
 use libm_test::{MinInt, bigint_fuzz_iteration_count};
+use rand::rngs::ChaCha8Rng;
 use rand::{RngExt, SeedableRng};
-use rand_chacha::ChaCha8Rng;
 use rug::Assign;
 use rug::integer::Order;
 use rug::ops::NotAssign;
