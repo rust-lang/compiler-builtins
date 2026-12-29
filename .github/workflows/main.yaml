@@ -93,7 +93,7 @@ jobs:
         - target: powerpc64le-unknown-linux-gnu
           os: ubuntu-26.04
         - target: powerpc64le-unknown-linux-gnu
-          os: ubuntu-26.04-ppc64le
+          os: ubuntu-26.04-ppc64le-p10
         # FIXME(ci): re-enable these once more capacity is avialable
         # - target: riscv64gc-unknown-linux-gnu
         #   os: ["self-hosted", "linux", "riscv64"]
