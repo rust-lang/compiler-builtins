@@ -1,13 +1,13 @@
 use std::env;
-use std::ops::RangeInclusive;
+use std::ops::{Deref, DerefMut, RangeInclusive};
 use std::sync::LazyLock;
 
 use libm::support::{Float, Int};
 use rand::distr::uniform::SampleUniform;
 use rand::distr::{Alphanumeric, StandardUniform};
 use rand::prelude::Distribution;
+use rand::rngs::ChaCha8Rng;
 use rand::{RngExt, SeedableRng};
-use rand_chacha::ChaCha8Rng;
 
 use crate::CheckCtx;
 use crate::generate::{KnownSize, product2, product3};
@@ -32,12 +32,39 @@ pub trait RandomInput: Sized {
     fn get_cases(ctx: &CheckCtx) -> (impl Iterator<Item = Self> + Send, u64);
 }
 
+/// Version of chacha8rng that allows cloning.
+#[derive(Debug)]
+struct ChaCha8Clone(ChaCha8Rng);
+
+impl Deref for ChaCha8Clone {
+    type Target = ChaCha8Rng;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for ChaCha8Clone {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl Clone for ChaCha8Clone {
+    fn clone(&self) -> Self {
+        let mut ret = ChaCha8Rng::from_seed(self.0.get_seed());
+        ret.set_stream(self.0.get_stream());
+        ret.set_word_pos(self.0.get_word_pos());
+        Self(ret)
+    }
+}
+
 /// Generate a sequence of deterministically random floats.
 fn random_floats<F: Float>(count: u64) -> impl Iterator<Item = F> + Clone
 where
     StandardUniform: Distribution<F::Int>,
 {
-    let mut rng = ChaCha8Rng::from_seed(*SEED);
+    let mut rng = ChaCha8Clone(ChaCha8Rng::from_seed(*SEED));
 
     // Generate integers to get a full range of bitpatterns (including NaNs), then convert back
     // to the float type.
@@ -49,7 +76,7 @@ fn random_ints<I>(count: u64, range: RangeInclusive<I>) -> impl Iterator<Item = 
 where
     I: Int + SampleUniform,
 {
-    let mut rng = ChaCha8Rng::from_seed(*SEED);
+    let mut rng = ChaCha8Clone(ChaCha8Rng::from_seed(*SEED));
     (0..count).map(move |_| rng.random_range::<I, _>(range.clone()))
 }
 
