@@ -22,7 +22,9 @@ serde_json.workspace = true
 
 # Really dev dependencies, but those can't be optional
 criterion = { workspace = true, optional = true }
+gnuplot = { workspace = true, optional = true }
 gungraun = { workspace = true, optional = true }
+ndarray = { workspace = true, optional = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 getrandom = { workspace = true, features = ["wasm_js"] }
@@ -59,6 +61,9 @@ walltime = ["dep:criterion"]
 # Enable icount benchmarks (requires gungraun-runner and valgrind locally)
 icount = ["dep:gungraun"]
 
+# Enable plotting bins (requires `gnuplot` locally)
+plots = ["dep:gnuplot", "dep:ndarray"]
+
 # Run with a reduced set of benchmarks, such as for CI
 short-benchmarks = []
 
@@ -71,6 +76,10 @@ required-features = ["icount"]
 name = "random"
 harness = false
 required-features = ["walltime"]
+
+[[example]]
+name = "plot_domains"
+required-features = ["plots"]
 
 [[test]]
 # No harness so that we can skip tests at runtime based on env. Prefixed with

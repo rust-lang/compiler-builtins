@@ -48,6 +48,7 @@ getopts = "0.2.24"
 getrandom = "0.4.1"
 glob = "0.3.3"
 gmp-mpfr-sys = { version = "1.6.8", default-features = false }
+gnuplot = "0.0.46"
 gungraun = "0.20.0"
 heck = "0.5.0"
 indicatif = { version = "0.18.3", default-features = false }
@@ -56,6 +57,7 @@ libm-macros = { path = "crates/libm-macros" }
 libm-test = { path = "libm-test", default-features = false }
 libtest-mimic = "0.8.1"
 musl-math-sys = { path = "crates/musl-math-sys" }
+ndarray = "0.17.2"
 no-panic = "0.1.36"
 numeric-test = { path = "crates/numeric-test" }
 object = { version = "0.41.0", features = ["wasm"] }
