@@ -16,8 +16,9 @@ use gnuplot::LegendOption::Placement;
 use gnuplot::PlotOption::{LineWidth, PointSymbol};
 use gnuplot::TickOption::Format;
 use gnuplot::{AxesCommon, Caption, Color, Figure};
+use libm_test::generate::random::RandomInput;
 use libm_test::generate::spaced::SpacedInput;
-use libm_test::generate::{edge_cases, spaced};
+use libm_test::generate::{edge_cases, random, spaced};
 use libm_test::{BaseName, CheckBasis, CheckCtx, GeneratorKind, MathOp, op};
 use ndarray::linspace;
 
@@ -43,6 +44,7 @@ fn plot_one_operator<Op>(out_dir: &Path, fg: &mut Figure)
 where
     Op: MathOp<RustArgs = (f32,)>,
     Op::RustArgs: SpacedInput<Op>,
+    Op::RustArgs: RandomInput,
 {
     let mut ctx = CheckCtx::new(Op::IDENTIFIER, CheckBasis::Mpfr, GeneratorKind::Spaced);
     let mut px = PlotCtx::default();
@@ -66,6 +68,10 @@ where
     };
 
     px.new_inputs(spaced::get_test_cases::<Op>(&ctx).0.map(|(x,)| x));
+    plot_one_generator(out_dir, &ctx, fg, &mut px);
+
+    ctx.gen_kind = GeneratorKind::Random;
+    px.new_inputs(random::get_test_cases::<Op::RustArgs>(&ctx).0.map(|(x,)| x));
     plot_one_generator(out_dir, &ctx, fg, &mut px);
 
     // Edge cases don't do much beyond +/-1, except for infinity.
