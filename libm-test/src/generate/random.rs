@@ -21,10 +21,6 @@ pub(crate) fn seed() -> (Seed, &'static str) {
     numeric_test::random::seed_from_env(SEED_ENV)
 }
 
-pub fn default_det_rng() -> ChaCha8Rng {
-    numeric_test::random::default_det_rng(seed().0)
-}
-
 pub fn unique_det_rng(key: impl Hash + fmt::Debug) -> ChaCha8Rng {
     numeric_test::random::unique_det_rng(seed().0, key)
 }

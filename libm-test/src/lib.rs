@@ -41,6 +41,18 @@ pub use test_traits::{CheckOutput, Tuple, TupleCall};
 
 use crate::generate::random::{SEED_ENV, seed};
 
+/// Name of the current function.
+#[macro_export]
+macro_rules! function {
+    () => {{
+        fn f() {}
+        std::any::type_name_of_val(&f)
+            .strip_suffix("::f")
+            .unwrap_or("")
+            .trim_end_matches("::{{closure}}")
+    }};
+}
+
 /// Result type for tests is usually from `anyhow`. Most times there is no success value to
 /// propagate.
 pub type TestResult<T = (), E = anyhow::Error> = Result<T, E>;

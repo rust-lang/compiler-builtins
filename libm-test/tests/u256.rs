@@ -9,8 +9,8 @@ use std::sync::LazyLock;
 use libm::support::{HInt, i256, u256};
 type BigInt = rug::Integer;
 
-use libm_test::generate::random::default_det_rng;
-use libm_test::{MinInt, bigint_fuzz_iteration_count};
+use libm_test::generate::random::unique_det_rng;
+use libm_test::{MinInt, bigint_fuzz_iteration_count, function};
 use numeric_test::random::rand;
 use rand::RngExt;
 use rand::rngs::ChaCha8Rng;
@@ -106,7 +106,7 @@ fn assert_same_i256(msg: impl Fn() -> String, actual: i256, expected_big: &mut B
 /// Verify the test setup.
 #[test]
 fn mp_u256_roundtrip() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -127,7 +127,7 @@ fn mp_u256_roundtrip() {
 /// Verify the test setup.
 #[test]
 fn mp_i256_roundtrip() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -147,7 +147,7 @@ fn mp_i256_roundtrip() {
 
 #[test]
 fn mp_u256_ord() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -163,7 +163,7 @@ fn mp_u256_ord() {
 
 #[test]
 fn mp_i256_ord() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -179,7 +179,7 @@ fn mp_i256_ord() {
 
 #[test]
 fn mp_u256_bitor() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -196,7 +196,7 @@ fn mp_u256_bitor() {
 
 #[test]
 fn mp_i256_bitor() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -213,7 +213,7 @@ fn mp_i256_bitor() {
 
 #[test]
 fn mp_u256_not() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -227,7 +227,7 @@ fn mp_u256_not() {
 
 #[test]
 fn mp_i256_not() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -241,7 +241,7 @@ fn mp_i256_not() {
 
 #[test]
 fn mp_u256_add() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -265,7 +265,7 @@ fn mp_u256_add() {
 
 #[test]
 fn mp_i256_add() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -293,7 +293,7 @@ fn mp_i256_add() {
 
 #[test]
 fn mp_u256_sub() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -314,7 +314,7 @@ fn mp_u256_sub() {
 
 #[test]
 fn mp_i256_sub() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
@@ -339,7 +339,7 @@ fn mp_i256_sub() {
 
 #[test]
 fn mp_u256_shl() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -354,7 +354,7 @@ fn mp_u256_shl() {
 
 #[test]
 fn mp_i256_shl() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -369,7 +369,7 @@ fn mp_i256_shl() {
 
 #[test]
 fn mp_u256_shr() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -384,7 +384,7 @@ fn mp_u256_shr() {
 
 #[test]
 fn mp_i256_shr() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
 
     for _ in 0..bigint_fuzz_iteration_count() {
@@ -399,7 +399,7 @@ fn mp_i256_shr() {
 
 #[test]
 fn mp_u256_u128_widen_mul() {
-    let mut rng = default_det_rng();
+    let mut rng = unique_det_rng(function!());
     let mut bx = BigInt::new();
     let mut by = BigInt::new();
 
