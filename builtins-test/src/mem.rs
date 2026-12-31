@@ -35,7 +35,7 @@ impl AlignedSlice {
         AlignedSlice { buf, len, offset }
     }
 
-    /// Same as [`new`] but with 0 as the value.
+    /// Same as [`Self::new`] but with 0 as the value.
     pub fn new_zeroed(len: usize, offset: usize) -> Self {
         AlignedSlice::new(0, len, offset)
     }

@@ -69,7 +69,7 @@ pub fn extensive_max_iterations() -> u64 {
     EXTENSIVE_ITER_OVERRIDE.unwrap_or(default)
 }
 
-/// Context passed to [`CheckOutput`].
+/// Context passed to [`CheckOutput`](crate::CheckOutput).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckCtx {
     /// Allowed ULP deviation
@@ -84,7 +84,7 @@ pub struct CheckCtx {
     pub basis: CheckBasis,
     pub gen_kind: GeneratorKind,
     pub extensive: bool,
-    /// If specified, this value will override the value returned by [`iteration_count`].
+    /// If specified, this value will override the default iteration count.
     pub override_iterations: Option<u64>,
 }
 
