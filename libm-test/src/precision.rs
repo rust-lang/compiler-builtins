@@ -8,7 +8,7 @@ use libm::support::CastFrom;
 
 use crate::{BaseName, CheckBasis, CheckCtx, Float, Identifier, Int, TestResult};
 
-/// Type implementing [`IgnoreCase`].
+/// Type implementing [`MaybeOverride`].
 pub struct SpecialCase;
 
 /// ULP allowed to differ from the results returned by a test basis.
