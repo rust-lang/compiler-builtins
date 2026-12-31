@@ -45,170 +45,148 @@ where
     Op::RustArgs: SpacedInput<Op>,
 {
     let mut ctx = CheckCtx::new(Op::IDENTIFIER, CheckBasis::Mpfr, GeneratorKind::Spaced);
-    let mut inputs: Vec<f32> = Vec::new();
-    let mut points = Points::default();
-
-    inputs.clear();
-    inputs.extend(spaced::get_test_cases::<Op>(&ctx).0.map(|(x,)| x));
-    plot_one_generator(out_dir, &ctx, fg, &inputs, &mut points);
-
-    ctx.gen_kind = GeneratorKind::EdgeCases;
-    inputs.clear();
-    inputs.extend(edge_cases::get_test_cases::<Op>(&ctx).0.map(|(x,)| x));
-    plot_one_generator(out_dir, &ctx, fg, &inputs, &mut points);
-}
-
-/// Cache for computed plot points.
-#[derive(Default)]
-struct Points {
-    /// Generator's points.
-    gen_x: Vec<f32>,
-    gen_y: Vec<f32>,
-    /// Continuous function's points.
-    func_x: Vec<f32>,
-    func_y: Vec<f32>,
-}
-
-impl Points {
-    fn clear(&mut self) {
-        let Points {
-            gen_x,
-            gen_y,
-            func_x,
-            func_y,
-        } = self;
-
-        gen_x.clear();
-        gen_y.clear();
-        func_x.clear();
-        func_y.clear();
-    }
-}
-
-/// Plot the output of a single generator.
-fn plot_one_generator(
-    out_dir: &Path,
-    ctx: &CheckCtx,
-    fg: &mut Figure,
-    inputs: &[f32],
-    p: &mut Points,
-) {
-    let fn_name = ctx.base_name_str;
-    let gen_name = ctx.gen_kind.as_str();
-    println!("{} inputs for {fn_name}-{gen_name}", p.gen_x.len());
-    let lin_out_file = out_dir.join(format!("plot-{fn_name}-{gen_name}.png"));
-    let log_out_file = out_dir.join(format!("plot-{fn_name}-{gen_name}-log.png"));
-
-    let func: fn(f32) -> f32;
-    let mut xlims;
-    let mut xlims_log;
+    let mut px = PlotCtx::default();
     match ctx.base_name {
         BaseName::Cos => {
-            func = f32::cos;
-            xlims = (-6.0, 6.0);
-            xlims_log = (-PI * 10.0, PI * 10.0);
+            px.func = Some(f32::cos);
+            px.xlims = (-6.0, 6.0);
+            px.xlims_log = (-PI * 10.0, PI * 10.0);
         }
         BaseName::Cbrt => {
-            func = f32::cbrt;
-            xlims = (-2.0, 2.0);
-            xlims_log = (-1000.0, 1000.0);
+            px.func = Some(f32::cbrt);
+            px.xlims = (-2.0, 2.0);
+            px.xlims_log = (-1000.0, 1000.0);
         }
         BaseName::Sqrt => {
-            func = f32::sqrt;
-            xlims = (-1.1, 6.0);
-            xlims_log = (-1.1, 5000.0);
+            px.func = Some(f32::sqrt);
+            px.xlims = (-1.1, 6.0);
+            px.xlims_log = (-1.1, 5000.0);
         }
         _ => unimplemented!("{}", ctx.base_name),
     };
 
-    // Fill `y` with `func(x)`
-    let fill_y =
-        |xv: &mut Vec<f32>, yv: &mut Vec<f32>| yv.extend(xv.iter().copied().map(|x| func(x)));
+    px.new_inputs(spaced::get_test_cases::<Op>(&ctx).0.map(|(x,)| x));
+    plot_one_generator(out_dir, &ctx, fg, &mut px);
 
     // Edge cases don't do much beyond +/-1, except for infinity.
-    if ctx.gen_kind == GeneratorKind::EdgeCases {
-        xlims = (-1.1, 1.1);
-        xlims_log = (-1.1, 1.1);
-    }
+    match ctx.base_name {
+        BaseName::Cos | BaseName::Cbrt => {
+            px.xlims = (-1.1, 1.1);
+            px.xlims_log = (-1.1, 1.1);
+        }
+        BaseName::Sqrt => {
+            px.xlims = (-0.1, 1.1);
+            px.xlims_log = (-0.1, 1.1);
+        }
+        _ => unimplemented!("{}", ctx.base_name),
+    };
+    ctx.gen_kind = GeneratorKind::EdgeCases;
+    px.new_inputs(edge_cases::get_test_cases::<Op>(&ctx).0.map(|(x,)| x));
+    plot_one_generator(out_dir, &ctx, fg, &mut px);
+}
 
+/// Context with reusable allocations.
+#[derive(Default)]
+struct PlotCtx {
+    // Generator output and corresponding `y`.
+    gen_x: Vec<f32>,
+    gen_y: Vec<f32>,
+    // Continuous function's points.
+    func_x: Vec<f32>,
+    func_y: Vec<f32>,
+
+    // Optional only for default
+    func: Option<fn(f32) -> f32>,
+    xlims: (f32, f32),
+    xlims_log: (f32, f32),
+}
+
+impl PlotCtx {
+    fn new_inputs(&mut self, it: impl Iterator<Item = f32>) {
+        self.gen_x.clear();
+        self.gen_y.clear();
+        let lim_min = self.xlims.0.min(self.xlims_log.0) - 1.0;
+        let lim_max = self.xlims.1.max(self.xlims_log.1) + 1.0;
+        let func = self.func.unwrap();
+        for x in it {
+            if x < lim_min || x > lim_max {
+                continue;
+            }
+
+            let y = func(x);
+            self.gen_x.push(x);
+            self.gen_y.push(y);
+        }
+    }
+}
+
+/// Plot the output of a single generator.
+fn plot_one_generator(out_dir: &Path, ctx: &CheckCtx, fg: &mut Figure, px: &mut PlotCtx) {
+    let fn_name = ctx.base_name_str;
+    let gen_name = ctx.gen_kind.as_str();
+    let lin_out_file = out_dir.join(format!("plot-{fn_name}-{gen_name}.png"));
+    let log_out_file = out_dir.join(format!("plot-{fn_name}-{gen_name}-log.png"));
     let steps = 1000;
 
-    p.clear();
-    let input_lims = (xlims.0 - 1.0, xlims.1 + 1.0);
-    p.gen_x.extend(
-        inputs
-            .iter()
-            .copied()
-            .filter(|x| *x >= input_lims.0 && *x <= input_lims.1),
-    );
-    p.func_x.extend(linspace(input_lims.0, input_lims.1, steps));
-    fill_y(&mut p.gen_x, &mut p.gen_y);
-    fill_y(&mut p.func_x, &mut p.func_y);
-    let markersize = if p.gen_x.len() < 10_000 { 6.0 } else { 4.0 };
+    println!("{} inputs for {fn_name}-{gen_name}", px.gen_x.len());
 
+    // Fill `x` with the iterator and `y` with `func(x)`
+    let fill_func = |px: &mut PlotCtx, it: &mut dyn Iterator<Item = f32>| {
+        let func = px.func.unwrap();
+        px.func_x.clear();
+        px.func_y.clear();
+        px.func_x.extend(it);
+        // Ensure 0 exists since otherwise some charts look incomplete.
+        if let Err(idx) = px.func_x.binary_search_by(|x| x.total_cmp(&0.0)) {
+            px.func_x.insert(idx, 0.0);
+        }
+        px.func_y.extend(px.func_x.iter().copied().map(|x| func(x)))
+    };
+
+    let lims = |(min, max): (f32, f32)| {
+        let extra = (max - min) * 0.05;
+        (min - extra, max + extra)
+    };
+
+    // Compute a bit beyond the limits so the chart goes past the edge
+    let input_lims = lims(px.xlims);
+    let input_lims_log = lims(px.xlims_log);
+
+    let mut x = linspace(input_lims.0, input_lims.1, steps);
+    fill_func(px, &mut x);
     plot_one(
         fg,
-        p,
+        px,
         &lin_out_file,
         &format!("{fn_name} {gen_name} (linear scale)"),
-        markersize,
         false,
     );
 
-    // Repeat for a pseudolog scale
-    p.clear();
-    let input_lims = (xlims_log.0 - 1.0, xlims_log.1 + 1.0);
-    p.gen_x.extend(
-        inputs
-            .iter()
-            .copied()
-            .filter(|x| *x >= input_lims.0 && *x <= input_lims.1),
-    );
-    p.func_x
-        .extend(pseudologspace(input_lims.0, input_lims.1, steps));
-    fill_y(&mut p.gen_x, &mut p.gen_y);
-    fill_y(&mut p.func_x, &mut p.func_y);
-    let markersize = if p.gen_x.len() < 10_000 { 6.0 } else { 4.0 };
-
+    // Repeat with a pseudolog scale
+    let mut x = pseudologspace(input_lims_log.0, input_lims_log.1, steps);
+    fill_func(px, &mut x);
     plot_one(
         fg,
-        p,
+        px,
         &log_out_file,
         &format!("{fn_name} {gen_name} (log scale)"),
-        markersize,
         true,
     );
 }
 
-fn plot_one(
-    fg: &mut Figure,
-    p: &mut Points,
-    fpath: &Path,
-    title: &str,
-    markersize: f64,
-    logscale: bool,
-) {
+fn plot_one(fg: &mut Figure, px: &mut PlotCtx, fpath: &Path, title: &str, logscale: bool) {
     fg.clear_axes();
 
     // Increase resolution
     let scale = 4;
     let mut pre_commands =
         format!("set terminal pngcairo fontscale {scale} linewidth {scale} pointscale {scale}\n");
-
-    // Show ~5% more, not the default of a full tick
-    let (xmin_gen, xmax_gen) = input_range_in_domain(&p.gen_x, &p.gen_y);
-    let (xmin_func, xmax_func) = input_range_in_domain(&p.func_x, &p.func_y);
-    let xmin = xmin_gen.min(xmin_func);
-    let xmax = xmax_gen.max(xmax_func);
-
-    let xdiff = xmax - xmin;
-    let xmin = xmin - (xdiff * 0.05);
-    let xmax = xmax + (xdiff * 0.05);
+    let markersize = if px.gen_x.len() < 10_000 { 6.0 } else { 4.0 };
 
     let ax = fg.axes2d();
     ax.lines(
-        &p.func_x,
-        &p.func_y,
+        &px.func_x,
+        &px.func_y,
         &[
             Caption("true function"),
             LineWidth(6.0),
@@ -217,8 +195,8 @@ fn plot_one(
         ],
     );
     ax.points(
-        &p.gen_x,
-        &p.gen_y,
+        &px.gen_x,
+        &px.gen_y,
         &[
             Caption("checked inputs"),
             LineWidth(markersize),
@@ -227,7 +205,6 @@ fn plot_one(
             PointSymbol('O'),
         ],
     );
-    ax.set_x_range(Fix(xmin.into()), Fix(xmax.into()));
     // Set to bottom right
     ax.set_legend(
         Graph(0.95),
@@ -238,30 +215,18 @@ fn plot_one(
     ax.set_x_grid(true);
     ax.set_y_grid(true);
     if logscale {
+        ax.set_x_range(Fix(px.xlims_log.0.into()), Fix(px.xlims_log.1.into()));
         // Show as 10^x
         ax.set_x_ticks(Some((Auto, 0)), &[Format("10^{%T}")], &[]);
         // Trick to show a pseudolog10 x scale (log10 that works fine for negative inputs)
         pre_commands +=
             "set nonlinear x via asinh(x/2.0)/log(10.0) inverse 2.0*sinh(x*log(10.0))\n";
+    } else {
+        ax.set_x_range(Fix(px.xlims.0.into()), Fix(px.xlims.1.into()));
     }
     fg.set_title(&escape_latex(title));
     fg.set_pre_commands(&pre_commands);
     fg.save_to_png(fpath, 600 * scale, 450 * scale).unwrap();
-}
-
-/// Return the min and max _inputs_ for which the _outputs_ are YaN. I.e. allow clamping
-fn input_range_in_domain(xv: &[f32], yv: &[f32]) -> (f32, f32) {
-    assert_eq!(xv.len(), yv.len());
-    let ret = yv
-        .iter()
-        .enumerate()
-        .filter_map(|(i, x)| (!x.is_nan()).then_some(xv[i]))
-        .fold((<f32>::NAN, <f32>::NAN), |(acc_min, acc_max), x| {
-            (acc_min.min(x), acc_max.max(x))
-        });
-    assert!(!ret.0.is_nan());
-    assert!(!ret.1.is_nan());
-    ret
 }
 
 /// `log10`-esque function that works for zero and negative numbers.
